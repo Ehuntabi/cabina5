@@ -241,6 +241,16 @@ case "$EN_BIN" in
      exit 1 ;;
 esac
 
+# ── 3c) las reglas de la cabina, con el .bin recien compilado ────────────────
+# E-08 (verificacion del 29-nov-2026): test/auditar.sh llevaba desde el 27-nov
+# en rojo (pedia IDF 5.5.5) y nadie lo corria porque no estaba ni en la bateria
+# ni en el CI. Aqui es cuando tiene sentido: el .bin es de este mismo arbol.
+if ! bash test/auditar.sh; then
+    echo "ERROR: las reglas de test/auditar.sh fallan; NO se publica."
+    exit 1
+fi
+echo "[ok] las reglas de auditoria de la cabina pasan"
+
 # ── 4) verificar que la versión embebida == tag ─────────────────────────────
 EMB="$(python3 - "$APP_BIN" <<'PY'
 import sys

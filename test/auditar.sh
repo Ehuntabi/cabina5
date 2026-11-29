@@ -196,14 +196,23 @@ echo "=== 12. El build no puede ser mas viejo que el codigo ==="
 # dejaba esta regla en rojo para siempre, porque el build no regenera el .bin si
 # no hay nada que recompilar. Visto el 7-oct-2026. Lo que importa es que ningun
 # fichero que entre en el binario sea mas nuevo que el .bin.
+#
+# EXCEPCION: main/wifi_credentials.h. release.sh lo RESTAURA despues del build
+# con `cp` a proposito (mtime nueva) para que ninja recompile los .c que lo
+# incluyen (ver el comentario de restaurar_cred(); con `mv` salio un binario
+# mezclado el 13-nov-2026). Despues de CADA release quedaba mas nuevo que el
+# .bin y esta regla se ponia en rojo sola (E-08, verificacion del 29-nov-2026):
+# se excluye, que es el unico fichero que el proceso de publicacion toca a
+# posta despues de compilar.
 if [ -n "$BIN" ]; then
     mas_nuevo=$(find main components partitions.csv sdkconfig -newer "$BIN" \
                 \( -name '*.c' -o -name '*.h' -o -name '*.csv' -o -name 'sdkconfig' \) \
-                2>/dev/null | grep -v managed_components | head -3)
+                2>/dev/null | grep -v managed_components \
+                | grep -v '^main/wifi_credentials.h$' | head -3)
     if [ -n "$mas_nuevo" ]; then
         mal "hay fuentes mas nuevos que el .bin: recompila antes de auditarlo ($(echo $mas_nuevo | tr '\n' ' '))"
     else
-        ok "el .bin es posterior a todo el codigo (nada que recompilar)"
+        ok "el .bin es posterior a todo el codigo (salvo wifi_credentials.h, que release.sh restaura a posta)"
     fi
 fi
 
