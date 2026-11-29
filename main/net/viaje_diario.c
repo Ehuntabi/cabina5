@@ -124,7 +124,13 @@ static bool fl_escribir(uint32_t off, const void *src, size_t n)
     if (s_fallan_tras == 0) return false;          /* corte a mitad de la copia */
     if (s_fallan_tras > 0) s_fallan_tras--;
     if (off + n > TEST_FLASH_TAM) return false;
-    memcpy(s_flash + off, src, n);
+    /* La flash de verdad solo deja pasar bits de 1 a 0: escribir encima de
+     * bytes ya escritos no los reemplaza, los MEZCLA (auditoria del 29-nov-2026,
+     * A2-01). memcpy aqui tapaba el agujero: el corte entre cuerpo y cabecera
+     * pasaba el escaneo de sucio y el apunte siguiente salia limpio en el test
+     * cuando en la placa salia mezclado. */
+    const uint8_t *s = src;
+    for (size_t i = 0; i < n; i++) s_flash[off + i] &= s[i];
     return true;
 }
 static bool fl_borrar(uint32_t off, size_t n)
@@ -356,12 +362,32 @@ static bool escanear(uint32_t base, uint32_t *gen_out, bool *sucio_out)
      * cierto porque se reserva el margen de la cabecera: el diario compactaba en
      * CADA arranque y avisaba siempre (hallazgo del arbitraje del 10-nov-2026).
      * Se miran los 16 bytes siguientes: si son 0xFF, la zona esta limpia. */
+    /* A2-01 (auditoria del 29-nov-2026): mirar SOLO la zona de cabecera (16 B)
+     * no veia el corte entre la escritura del CUERPO y la de la CABECERA: el
+     * cuerpo a medias queda detras de una zona de cabecera limpia, el cursor se
+     * queda ahi y el apunte siguiente se escribe ENCIMA (la flash solo baja bits
+     * 1->0): registro MEZCLADO, id corrupto, reenvio en bucle y apunte perdido
+     * en el siguiente arranque. Ahora se mira la zona que pudo tocar un registro
+     * entero: cabecera + cuerpo maximo. */
     if (sucio_out) {
-        uint8_t siguiente[REG_TAM];
+        uint8_t trozo[REG_TAM];
         *sucio_out = false;
-        if (off + REG_TAM <= base + s_half && fl_leer(off, siguiente, sizeof siguiente)) {
-            for (size_t k = 0; k < sizeof siguiente; k++) {
-                if (siguiente[k] != 0xFF) { *sucio_out = true; break; }
+        uint32_t resto = (base + s_half) - off;
+        uint32_t mirar = REG_TAM + VIAJE_DIARIO_CUERPO_MAX;
+        if (mirar > resto) mirar = resto;
+        uint32_t k = 0;
+        for (; k + REG_TAM <= mirar; k += REG_TAM) {
+            if (!fl_leer(off + k, trozo, sizeof trozo)) break;
+            for (size_t j = 0; j < sizeof trozo; j++) {
+                if (trozo[j] != 0xFF) { *sucio_out = true; break; }
+            }
+            if (*sucio_out) break;
+        }
+        if (!*sucio_out && mirar > k) {
+            if (fl_leer(off + k, trozo, mirar - k)) {
+                for (size_t j = 0; j < mirar - k; j++) {
+                    if (trozo[j] != 0xFF) { *sucio_out = true; break; }
+                }
             }
         }
     }

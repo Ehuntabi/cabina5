@@ -97,6 +97,7 @@ static size_t   s_offs_len;
 static bool     s_offs_hay;
 
 static uint32_t s_vida;
+static int8_t   s_vida_off;   /* desfase de la marca (A2-03); INT8_MIN = no se sabe */
 static uint32_t s_seq;
 static uint32_t s_trip_eventos;
 static int      s_trip_incs;
@@ -110,6 +111,7 @@ static void config_dobles_borra(void)
     s_offs_len = 0;
     s_offs_hay = false;
     s_vida = 0;
+    s_vida_off = INT8_MIN;
     s_seq = 0;
     s_trip_eventos = 1;   /* save_trip_inicio() deja el inicio contado */
     s_trip_incs = 0;
@@ -155,14 +157,16 @@ esp_err_t save_salida_offs(const int8_t *offs, size_t n)
     return ESP_OK;
 }
 
-uint32_t load_salida_vida(void)
+uint32_t load_salida_vida(int8_t *off_out)
 {
+    if (off_out) *off_out = s_vida_off;
     return s_vida;
 }
 
-esp_err_t save_salida_vida(uint32_t epoch_local)
+esp_err_t save_salida_vida(uint32_t epoch_local, int8_t off_quince)
 {
     s_vida = epoch_local;
+    s_vida_off = off_quince;
     return ESP_OK;
 }
 
@@ -946,6 +950,67 @@ int main(void)
         long m = -1;
         ok(cerrar_evento(a, "peaje", &m), "se cierra el tramo");
         ok(m >= 15 && m <= 25, "sale con ~20 min: manda el blob, no la copia vieja");
+    }
+
+    /* ── 12. A2-03: la parada olvidada que cruza el cambio de hora ─────────
+     * La marca de vida queda en la escala vieja (invierno) y el cambio ocurre
+     * con la pantalla apagada. Antes el hueco salia 1 h LARGO en primavera
+     * (450 min ofrecidos con 390 reales); con el desfase guardado junto a la
+     * marca, la oferta sale exacta. */
+    printf("\n=== 12. Parada olvidada con cambio de hora: hueco exacto (A2-03) ===\n");
+    mundo_nuevo();
+    reloj_set_desde_p4(EPOCH_BASE, CET);      /* la marca se toma en invierno */
+    ok(salida_abrir_viaje("Olvido"), "se abre la salida");
+    ok(save_salida_vida(EPOCH_BASE, CET) == ESP_OK,
+       "la tarea de vida deja la marca (con su desfase)");
+    /* El cambio de hora ocurre con la pantalla apagada; al volver son 450 min
+     * de reloj de pared en la escala nueva para 390 reales. */
+    reiniciar_placa();
+    reloj_set_desde_p4(EPOCH_BASE + 450 * 60, CEST);
+    {
+        uint32_t seg = 0, ep = 0;
+        ok(salida_olvido_pendiente(&seg, &ep), "hay parada olvidada que ofrecer");
+        /* El reloj real avanza con esp_timer_get_time(): el hueco exacto es
+         * 390 min MAS los segundos que pasen entre el set y la consulta. */
+        ok(seg >= 390 * 60 && seg < 391 * 60,
+           "el hueco ofrecido es el REAL (~390 min), no 450");
+        ok(ep == EPOCH_BASE, "y el momento del apagon es la marca en su escala");
+    }
+
+    /* ── 13. El guard de v4.5: no abrir una salida encima de otra ──────────
+     * El arreglo "no abrir si ya hay una" (salida.c:411-415/454-458) quedo SIN
+     * test en la matriz de la simulacion del 26-nov. */
+    printf("\n=== 13. No se abre un viaje si ya hay una salida en curso ===\n");
+    mundo_nuevo();
+    reloj_set_desde_p4(EPOCH_BASE, CET);
+    ok(salida_abrir_viaje("Uno"), "se abre el viaje 'Uno'");
+    ok(!salida_abrir_viaje("Dos"), "un segundo viaje NO se abre (ya hay salida)");
+    ok(!salida_abrir_puntual("Repostar"), "y una puntual tampoco");
+    ok(salida_hay() && strcmp(salida_get()->nombre, "Uno") == 0,
+       "la salida original sigue intacta");
+
+    /* ── 14. Blob con el trailer de desfases RASGADO (corte a mitad) ───────
+     * Si un apagon corta la escritura del trailer, la marca no cuadra y el
+     * arranque debe cargar los desfases como "no se sabe": las duraciones
+     * siguen sanas (ni 0 minutos ni 1 h de mas). */
+    printf("\n=== 14. Trailer de desfases rasgado: no inventa huso ===\n");
+    mundo_nuevo();
+    reloj_set_desde_p4(EPOCH_BASE, CET);
+    ok(salida_abrir_viaje("Rasgado"), "se abre la salida");
+    {
+        uint32_t a = salida_evento_abrir(EV_PARADA, MOTIVO_VISITA, 0);
+        ok(a != 0, "se abre un tramo");
+        salida_test_rasgar_trailer();
+        reiniciar_placa();
+        ok(salida_hay() && salida_eventos_abiertos() == 1,
+           "tras reiniciar siguen la salida y el tramo");
+        uint32_t ini_a = EPOCH_BASE;
+        { const int i = indice_de_id(a); if (i >= 0) ini_a = salida_evento_en(i)->epoch_ini; }
+        reloj_set_desde_p4((uint32_t)((int32_t)ini_a + 1200 + 3600), CEST);
+        long m = -1;
+        ok(cerrar_evento(a, "parada", &m), "se cierra el tramo");
+        ok(m >= 10 && m <= 90,
+           "la duracion es sana (~20 min): ni 0 ni 80 (no se inventa huso)");
     }
 
     printf("\n%d fallo(s)\n", fallos);

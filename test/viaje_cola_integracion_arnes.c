@@ -557,6 +557,27 @@ int main(void)
            "y el fin, el ULTIMO");
     }
 
+    /* ── 9. A2-02: un fin atascado de OTRO viaje no cuenta como propio ────── */
+    printf("\n=== 9. Un fin atascado de OTRO viaje no cierra el nuevo (A2-02) ===\n");
+    arranca_limpio();
+    cuerpo_fin(b, sizeof b, 950);      /* el fin lleva "destino":"Casa" */
+    ok(viaje_cola_push(b, NULL), "el fin del viaje 'Casa' se encola");
+    ok(viaje_cola_ultima_es_op("fin"), "ultima_es_op(fin) lo ve (como antes)");
+    ok(viaje_cola_ultima_es_op_de("fin", "Casa"),
+       "con el destino de SU viaje, es nuestro");
+    ok(!viaje_cola_ultima_es_op_de("fin", "Playa"),
+       "con el destino del viaje NUEVO, NO lo es (A2-02)");
+    ok(!viaje_cola_ultima_es_op_de("registro", "Casa"),
+       "y tampoco confunde un registro con un fin");
+
+    /* Fin SIN destino (destino vacio al cerrar, muy raro): no se puede
+     * verificar y se trata como propio, igual que antes del arreglo. */
+    arranca_limpio();
+    snprintf(b, sizeof b, "{\"op\":\"fin\",\"id\":951,\"eventos\":1}");
+    ok(viaje_cola_push(b, NULL), "un fin sin destino tambien entra");
+    ok(viaje_cola_ultima_es_op_de("fin", "Playa"),
+       "y sin destino no se puede verificar: cuenta como propio");
+
     printf("\n%d fallos\n", fallos);
     return fallos ? 1 : 0;
 }

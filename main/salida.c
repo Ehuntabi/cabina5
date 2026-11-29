@@ -43,6 +43,10 @@ static salida_vista_t s_vista;
  * salida_init() y se guarda aqui, porque en cuanto la tarea de vida escriba la
  * primera marca el valor de NVS ya sera el de ahora y no el del apagon. */
 static uint32_t s_vida_previa;
+/* El desfase CON EL QUE SE TOMO la marca de vida (A2-03): sin el, la parada
+ * olvidada que cruza un cambio de hora con la pantalla apagada sale con 1 h de
+ * mas o de menos. RELOJ_OFF_DESCONOCIDO = marca de un firmware anterior. */
+static int8_t s_vida_previa_off;
 /* Desfases con los que se abrieron los tramos (B19): el de la salida y uno por
  * evento. RELOJ_OFF_DESCONOCIDO = no se sabe (NVS de una version anterior), y
  * entonces se usa el calculo de siempre.
@@ -118,6 +122,20 @@ void salida_test_quitar_desfases_blob(void)
     if (len <= sizeof(s_st)) return;
     save_salida_blob(buf, sizeof(s_st));
 }
+
+/* A2-01 en el blob (test del 29-nov-2026, lista §5 del informe): deja el
+ * trailer de desfases con el MAGIC RASGADO, como quedaria si un apagon
+ * cortara la escritura a mitad. Al arrancar debe cargarse como "no se sabe"
+ * y las duraciones tienen que seguir sanas (ni 0 ni 1 h de mas). */
+void salida_test_rasgar_trailer(void)
+{
+    static uint8_t buf[sizeof(s_st) + sizeof(salida_offs_blob_t)];
+    size_t len = sizeof(buf);
+    if (load_salida_blob(buf, &len) != ESP_OK) return;
+    if (len < sizeof(s_st) + sizeof(salida_offs_blob_t)) return;
+    buf[sizeof(s_st)] ^= 0xFF;      /* el magic 0x5A ya no es 0x5A */
+    save_salida_blob(buf, len);
+}
 #endif
 
 static void refrescar_vista(void)
@@ -141,7 +159,10 @@ static void vida_task(void *arg)
     vTaskDelay(pdMS_TO_TICKS(60 * 1000));
     for (;;) {
         uint32_t ahora;
-        if (reloj_ahora(&ahora)) save_salida_vida(ahora);
+        /* El desfase va CON la marca (A2-03): sin el, un cambio de hora con la
+         * pantalla apagada dejaba la parada olvidada con 1 h de mas o de menos. */
+        if (reloj_ahora(&ahora))
+            save_salida_vida(ahora, reloj_off_quince_actual());
         vTaskDelay(pdMS_TO_TICKS(SALIDA_VIDA_PERIODO_MS));
     }
 }
@@ -153,7 +174,8 @@ void salida_init(void)
     /* ORDEN IMPORTANTE: leer la marca vieja ANTES de arrancar la tarea que la
      * pisa. Si se hace al reves se pierde la hora del apagon y con ella la
      * posibilidad de ofrecer la parada olvidada. */
-    s_vida_previa = load_salida_vida();
+    s_vida_previa_off = RELOJ_OFF_DESCONOCIDO;
+    s_vida_previa = load_salida_vida(&s_vida_previa_off);
 
     /* LOS DESFASES EMPIEZAN EN "NO SE SABE", NO EN 0 (27-nov-2026). En BSS valen
      * 0, y 0 es un huso legitimo (UTC): con la copia de desfases perdida, un
@@ -641,9 +663,21 @@ bool salida_olvido_pendiente(uint32_t *segundos_out, uint32_t *epoch_apagado_out
 
     uint32_t ahora;
     if (!reloj_ahora(&ahora))          return false;
-    if (ahora <= s_vida_previa)        return false;   /* reloj hacia atras: no inventar */
 
-    uint32_t hueco = ahora - s_vida_previa;
+    /* A2-03 (auditoria del 29-nov-2026): la marca quedo en la escala horaria de
+     * cuando se tomo. Si el huso cambio mientras la pantalla estaba apagada, la
+     * resta en bruto miente (en PRIMAVERA el hueco sale 1 h LARGO; en otono la
+     * guarda de "reloj hacia atras" tapaba el caso por casualidad). Con el
+     * desfase de la marca se corrige a tiempo real. Sin desfase (marca de un
+     * firmware anterior), la resta en bruto de siempre. */
+    uint32_t marca = s_vida_previa;
+    if (s_vida_previa_off != RELOJ_OFF_DESCONOCIDO) {
+        int d = reloj_delta_horario_off(s_vida_previa, s_vida_previa_off);
+        if (d) marca = (uint32_t)((int32_t)s_vida_previa + d);
+    }
+    if (ahora <= marca)                return false;   /* reloj hacia atras: no inventar */
+
+    uint32_t hueco = ahora - marca;
     if (hueco < SALIDA_OLVIDO_MIN_S)   return false;
 
     if (segundos_out)      *segundos_out      = hueco;

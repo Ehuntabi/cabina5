@@ -104,16 +104,29 @@ int main(void)
     bool cortado = viaje_diario_anota(b, 211);
     viaje_diario_test_falla_tras(-1);
     ok(!cortado, "si la cabecera no se escribe, el apunte NO se da por guardado");
+    uint32_t gen_corte = viaje_diario_test_gen();
+    uint32_t base_corte = viaje_diario_test_base();
     viaje_diario_init();
     ok(viaje_diario_pendientes() == 0, "y al arrancar no aparece ningun apunte a medias");
+    /* A2-01 (auditoria 29-nov-2026): el cuerpo a medias queda detras de una zona
+     * de cabecera limpia; sin el chequeo ampliado, el cursor se quedaba encima y
+     * el apunte siguiente se MEZCLABA con el (la flash AND 1->0). El arranque
+     * debe ver el resto, COMPACTAR y dejar la zona limpia. */
+    ok(viaje_diario_test_gen() != gen_corte || viaje_diario_test_base() != base_corte,
+       "el corte del cuerpo se detecta y se compacta (generacion nueva)");
     cuerpo(b, sizeof b, 212, "peaje");
     ok(viaje_diario_anota(b, 212), "y se sigue pudiendo anotar (el hueco se reutiliza)");
     ok(viaje_diario_pendientes() == 1, "queda exactamente el nuevo");
+    char leido212[512];
+    uint32_t id212 = 0;
+    ok(viaje_diario_siguiente(leido212, sizeof leido212, &id212) && id212 == 212,
+       "el cuerpo del 212 se lee INTEGRO con su id (no mezclado con el 211)");
+    ok(strstr(leido212, "\"id\":212") != NULL, "y el cuerpo no lleva restos del 211");
 
     /* Y lo que se escriba despues tampoco puede resucitarlo. */
     cuerpo(b, sizeof b, 203, "pernocta");
     ok(viaje_diario_anota(b, 203), "se puede seguir anotando despues del corte");
-    ok(viaje_diario_pendientes() == 2, "quedan 201 y 203");
+    ok(viaje_diario_pendientes() == 2, "quedan 212 y 203");
 
     /* ── 4. Compactacion (la mitad se llena) ────────────────────────────── */
     viaje_diario_test_borra_todo();
@@ -306,6 +319,26 @@ int main(void)
        "y el cuerpo nuevo se lee entero (no mezclado con los restos)");
     ok(strstr(leido, "\"tipo\":\"repostaje\"") != NULL,
        "el JSON esta intacto: no se ha escrito encima de la basura");
+
+    /* ── 5 quinquies. H-19: el indice de RAM lleno no deja anotar encima ───
+     * La auditoria del 25-nov lo pidio en su seccion 7 y el test no existia.
+     * Con el indice de pendientes lleno (s_sin_sitio), diario_anota() debe
+     * decir que NO: escribir igual dejaria un huerfano en la flash sobre el que
+     * el apunte siguiente se MEZCLARIA (la flash solo baja bits 1->0). */
+    viaje_diario_test_borra_todo();
+    viaje_diario_init();
+    int n_lleno = 0;
+    for (uint32_t i = 0; i < VIAJE_DIARIO_MAX_PEND; i++) {
+        char cc[512];
+        cuerpo(cc, sizeof cc, 1000 + i, "peaje");
+        if (viaje_diario_anota(cc, 1000 + i)) n_lleno++;
+    }
+    ok(n_lleno == VIAJE_DIARIO_MAX_PEND, "el indice de RAM se llena (128)");
+    cuerpo(b, sizeof b, 2000, "peaje");
+    ok(!viaje_diario_anota(b, 2000), "con el indice lleno, anota() dice que NO (H-19)");
+    ok(viaje_diario_pendientes() == VIAJE_DIARIO_MAX_PEND,
+       "y no queda ningun huerfano en el indice");
+    ok(!viaje_diario_contiene(2000), "ni un registro suelto en la flash");
 
     /* ── 6. id_de(): de donde sale la clave del apunte ──────────────────── */
     ok(viaje_diario_id_de("{\"op\":\"registro\",\"id\":1699999999,\"tipo\":\"x\"}")

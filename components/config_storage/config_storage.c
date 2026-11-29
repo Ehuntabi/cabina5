@@ -21,6 +21,7 @@ static const char *TAG = "config_storage";
 #define SALIDA_OFFS_KEY       "offs"
 #define SALIDA_ESTADO_KEY     "estado"
 #define SALIDA_VIDA_KEY       "vida"
+#define SALIDA_VIDA_OFF_KEY   "vida_off"   /* desfase con el que se tomo la marca (A2-03) */
 #define SALIDA_KM_KEY         "ult_km"
 #define TILT_NAMESPACE        "tilt"
 #define TILT_PITCH_KEY        "pitch_off"
@@ -177,22 +178,33 @@ esp_err_t save_ultimo_km(uint32_t km)
     return err;
 }
 
-uint32_t load_salida_vida(void)
+uint32_t load_salida_vida(int8_t *off_quince_out)
 {
     nvs_handle_t h;
     uint32_t v = 0;
+    if (off_quince_out) *off_quince_out = INT8_MIN;   /* "no se sabe" (RELOJ_OFF_DESCONOCIDO) */
     if (nvs_open(SALIDA_NAMESPACE, NVS_READONLY, &h) != ESP_OK) return 0;
     nvs_get_u32(h, SALIDA_VIDA_KEY, &v);
+    if (off_quince_out) {
+        /* A2-03 (auditoria del 29-nov-2026): el desfase viaja junto a la marca
+         * para poder corregir el hueco cuando el cambio de hora ocurrio con la
+         * pantalla apagada. Sin la clave (firmware anterior), INT8_MIN. */
+        int8_t off = 0;
+        if (nvs_get_i8(h, SALIDA_VIDA_OFF_KEY, &off) == ESP_OK) *off_quince_out = off;
+    }
     nvs_close(h);
     return v;
 }
 
-esp_err_t save_salida_vida(uint32_t epoch_local)
+esp_err_t save_salida_vida(uint32_t epoch_local, int8_t off_quince)
 {
     nvs_handle_t h;
     esp_err_t err = nvs_open(SALIDA_NAMESPACE, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
+    /* Los dos valores en el MISMO commit: o estan los dos o no esta ninguno
+     * (un corte entre las dos escrituras no deja una marca sin su desfase). */
     err = nvs_set_u32(h, SALIDA_VIDA_KEY, epoch_local);
+    if (err == ESP_OK) err = nvs_set_i8(h, SALIDA_VIDA_OFF_KEY, off_quince);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err;

@@ -861,17 +861,26 @@ int viaje_cola_libre_mb(void)
 
 bool viaje_cola_ultima_es_op(const char *op)
 {
+    return viaje_cola_ultima_es_op_de(op, NULL);
+}
+
+bool viaje_cola_ultima_es_op_de(const char *op, const char *destino)
+{
     if (!op || !op[0]) return false;
     char busca[24];
     snprintf(busca, sizeof(busca), "\"op\":\"%s\"", op);
 
+    /* MISMA SELECCION QUE ANTES DEL A2-02: primero el ultimo de la cola y, si
+     * ese no es de la operacion, el ultimo del diario (que puede tener mas
+     * pendientes detras de la ventana de la cola). */
+    char cuerpo[CUERPO_MAX];
     bool es = false;
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     uint32_t cabeza, cola;
     indices_leer(&cabeza, &cola);
     nvs_handle_t h;
     if (cola > cabeza && nvs_open(NS, NVS_READONLY, &h) == ESP_OK) {
-        char clave[16], cuerpo[CUERPO_MAX];
+        char clave[16];
         clave_de(cola - 1, clave, sizeof(clave));
         size_t len = sizeof(cuerpo);
         if (nvs_get_str(h, clave, cuerpo, &len) == ESP_OK &&
@@ -879,19 +888,35 @@ bool viaje_cola_ultima_es_op(const char *op)
         nvs_close(h);
     }
     xSemaphoreGive(s_mutex);
-    if (es) return true;
+    if (!es) {
+        /* SI EN LA COLA NO ESTA, PUEDE ESTAR SOLO EN EL DIARIO (revision del
+         * 10-nov-2026): con la cola llena o reiniciada, el `fin` puede vivir solo
+         * ahi. Esta funcion decide si al arrancar hay que cerrar la salida, asi que
+         * mirando solo la NVS se podia dejar un viaje ya cerrado como abierto (o al
+         * reves). Se mira el pendiente MAS NUEVO del diario, que es el equivalente
+         * al ultimo de la cola. */
+        uint32_t id_d;
+        if (!viaje_diario_ultimo(cuerpo, sizeof(cuerpo), &id_d) ||
+            !strstr(cuerpo, busca)) return false;
+    }
 
-    /* SI EN LA COLA NO ESTA, PUEDE ESTAR SOLO EN EL DIARIO (revision del
-     * 10-nov-2026): con la cola llena o reiniciada, el `fin` puede vivir solo
-     * ahi. Esta funcion decide si al arrancar hay que cerrar la salida, asi que
-     * mirando solo la NVS se podia dejar un viaje ya cerrado como abierto (o al
-     * reves). Se mira el pendiente MAS NUEVO del diario, que es el equivalente
-     * al ultimo de la cola. */
-    char del_diario[CUERPO_MAX];
-    uint32_t id_d;
-    if (viaje_diario_ultimo(del_diario, sizeof(del_diario), &id_d))
-        return strstr(del_diario, busca) != NULL;
-    return false;
+    if (!destino || !destino[0]) return true;   /* sin destino pedido: como antes */
+
+    /* A2-02 (auditoria del 29-nov-2026): un `fin` de OTRO viaje atascado en la
+     * cola (200 perdido o 409 "viaje ya cerrado" sin descartar) podia ser el
+     * ultimo pendiente al arrancar y la reconciliacion cerraba EN LOCAL el viaje
+     * o la puntual NUEVOS, dejando a la P4 con un viaje abierto y a esta
+     * pantalla sin poder anotar. El fin lleva el destino de SU viaje: si no
+     * cuadra con el de la salida de ahora, no es nuestro. Si el fin no lleva
+     * destino (destino vacio al cerrar, muy raro), no se puede verificar y se
+     * trata como propio (comportamiento de antes). */
+    const char *p = strstr(cuerpo, "\"destino\":\"");
+    if (!p) return true;
+    p += strlen("\"destino\":\"");
+    const char *fin = strchr(p, '"');
+    if (!fin) return true;
+    size_t largo = (size_t)(fin - p);
+    return strlen(destino) == largo && memcmp(p, destino, largo) == 0;
 }
 
 /* Marca en el diario lo que se tira a mano. Se llama con el cuerpo ya leido

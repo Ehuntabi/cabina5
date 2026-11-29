@@ -360,8 +360,15 @@ static void reconciliar_viaje_al_arrancar(void)
      * 'viaje_cola_ultima_es_op' y no 'tiene_op_pendiente': un fin viejo de un
      * viaje anterior (al que se le perdio el 200) tambien esta en la cola, y
      * cerrar por ese cerraria el viaje NUEVO. El fin del viaje que se estaba
-     * cerrando es el ultimo que se encolo; si hay algo detras, es de otro. */
-    if (activo && viaje_cola_ultima_es_op("fin")) {
+     * cerrando es el ultimo que se encolo; si hay algo detras, es de otro.
+     *
+     * A2-02 (auditoria del 29-nov-2026): el "ultimo" no bastaba -- un fin viejo
+     * ATASCADO (sin nada encolado detras) tambien era el ultimo y cerraba en
+     * local el viaje NUEVO. Se compara el destino del fin con el de la salida
+     * de ahora: si no cuadran, el fin es de otro viaje y no se toca nada. */
+    const salida_vista_t *s_activa = salida_get();
+    if (activo && s_activa &&
+        viaje_cola_ultima_es_op_de("fin", s_activa->nombre)) {
         ESP_LOGW(TAG, "cierre ENCOLADO y el viaje sigue abierto aqui: lo cierro "
                       "en local en vez de reabrirlo");
         /* EL RETORNO SE MIRA (auditoria del 27-oct-2026, hallazgo cab5-core-03):
@@ -441,13 +448,16 @@ static void reconciliar_viaje_al_arrancar(void)
      * Antes preguntaba si habia CUALQUIER fin en la cola -- justo lo que el
      * comentario de arriba avisa que no hay que hacer --, asi que un fin viejo
      * atascado cerraba la salida de la puntual nueva: la pantalla la daba por
-     * terminada, la P4 la tenia abierta y los apuntes de esa salida se perdian. */
-    if (viaje_cola_ultima_es_op("fin")) {
+     * terminada, la P4 la tenia abierta y los apuntes de esa salida se perdian.
+     * Con A2-02 se compara ademas el destino del fin con el de esta salida. */
+    const salida_vista_t *s_actual = salida_get();
+    if (s_actual && viaje_cola_ultima_es_op_de("fin", s_actual->nombre)) {
         ESP_LOGW(TAG, "salida abierta y el viaje ya no consta activo, con el "
                       "cierre encolado: cierro la salida");
         salida_cerrar();
     } else {
-        const salida_vista_t *s = salida_get();
+        const salida_vista_t *s = s_actual ? s_actual : salida_get();
+        if (!s) return;   /* sin salida no hay nada que marcar (transitorio) */
         ESP_LOGW(TAG, "salida '%s' abierta sin el viaje marcado (corte al "
                       "empezar): la marco", s->nombre);
         if (save_trip_inicio(s->nombre) != ESP_OK)
@@ -464,14 +474,27 @@ void app_main(void) {
 void setup(void) {
     logSection("LVGL init start");
 
+    /* A1-03 (auditoria del 29-nov-2026): app_main SE SUSCRIBE al Task WDT. El
+     * unico suscriptor era lvgl_wdog_task (creado mas abajo, con la pantalla ya
+     * arriba): un cuelgue del arranque CON LA UI SANA (udp_rx_start, salida_init,
+     * tilt_init...) no lo veia nadie y la placa se quedaba encendida y muda.
+     * Suscrita desde el principio, si el arranque se cuelga mas del plazo del
+     * WDT la placa reinicia sola; en las esperas largas se alimenta (ver abajo).
+     * Al terminar setup() la tarea muere y el WDT la desuscribe solo. */
+    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
+
     esp_chip_info_t chip_info;
     esp_chip_info(&chip_info);
     ESP_LOGI(TAG, "This is %s chip, %d cores", CONFIG_IDF_TARGET, chip_info.cores);
 
     uint32_t flash_size;
     if (esp_flash_get_size(NULL, &flash_size) != ESP_OK) {
+        /* A1-02 (auditoria del 29-nov-2026): volver de setup() dejaba la placa
+         * encendida, muda y sin nadie que la reinicie (el Task WDT aun no tiene
+         * suscriptores aqui). Mismo arreglo que la P4 (H-11/H-47). */
         ESP_LOGE(TAG, "Get flash size failed");
-        return;
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();
     }
     ESP_LOGI(TAG, "%" PRIu32 "MB flash, min free heap: %" PRIu32 ", free PSRAM: %u",
              flash_size / (1024 * 1024),
@@ -514,8 +537,11 @@ void setup(void) {
         .lvgl_port_cfg = ESP_LVGL_PORT_INIT_CONFIG(),
     };
     if (!bsp_display_start_with_config(&cfg)) {
+        /* A1-02 (auditoria del 29-nov-2026): como arriba -- quedarse muda no
+         * arregla nada; reiniciar deja el log con el motivo. */
         ESP_LOGE(TAG, "la pantalla no arranco");
-        return;
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();
     }
     lv_port_contador_arrancar();   /* contador de vida para lvgl_wdog_task */
 
@@ -547,6 +573,7 @@ void setup(void) {
      * resultado medido es "create wifi task: failed to create task" y la placa
      * se reinicia en bucle. */
     udp_rx_start();
+    esp_task_wdt_reset();   /* A1-03: esp_wifi_init se lleva su rato */
 
     /* EL CLIENTE DE ACTUALIZACION (net/ota_rx.c), y va justo aqui:
      *   - para dar por buena una version recien instalada hace falta el enlace
@@ -557,8 +584,11 @@ void setup(void) {
     ota_rx_arranque();
 
     if (!lvgl_port_lock(5000)) {
+        /* A1-02 (auditoria del 29-nov-2026): con LVGL atascada/ocupada >5 s en
+         * el arranque, volver dejaba la pantalla encendida y muda. */
         ESP_LOGE(TAG, "No se pudo tomar lvgl_port_lock al iniciar UI");
-        return;
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();
     }
 
     /* La salida en curso y lo que quedo abierto. Va ANTES de construir la UI:
@@ -577,6 +607,7 @@ void setup(void) {
      * se quedaba el fondo por defecto (claro) a brillo 100 -- una pantalla blanca
      * de dos segundos en cada arranque de noche. */
     tilt_init();
+    esp_task_wdt_reset();   /* A1-03: tilt_init espera ~1,5 s al BNO055 */
 
     /* El repartidor de apuntes pendientes. Va DESPUES de udp_rx_start() porque
      * necesita la red, y arranca aunque la cola este vacia: lo normal es que

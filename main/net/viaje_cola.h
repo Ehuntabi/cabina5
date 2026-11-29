@@ -145,8 +145,14 @@ bool viaje_cola_tiene_op_pendiente(const char *op);
  * "fin" encolado puede ser el de ESTE viaje (corte entre encolarlo y cerrarlo
  * aqui: hay que cerrar) o el de un viaje ANTERIOR cuyo 200 se perdio (el nuevo
  * viaje va por detras: NO hay que tocar nada). Lo que los distingue es que el
- * fin del viaje que se esta cerrando es el ultimo que se encolo. */
+ * fin del viaje que se esta cerrando es el ultimo que se encolo.
+ *
+ * La variante _de ademas comprueba el DESTINO del cuerpo (A2-02, auditoria del
+ * 29-nov-2026): un fin viejo ATASCADO (sin nada encolado detras) era el ultimo
+ * pendiente y la reconciliacion cerraba el viaje o la puntual NUEVOS. El fin
+ * lleva el destino de SU viaje; si no cuadra con 'destino', no es nuestro. */
 bool viaje_cola_ultima_es_op(const char *op);
+bool viaje_cola_ultima_es_op_de(const char *op, const char *destino);
 
 /* Cuantos apuntes se han tenido que tirar AL ARRANCAR (la cola se reinicio
  * porque los indices no cuadraban o cambio la capacidad). La pantalla lo avisa

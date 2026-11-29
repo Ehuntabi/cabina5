@@ -127,6 +127,9 @@ void salida_init(void);
 /* Solo para el arnes de host: deja el blob guardado como la version anterior,
  * sin el trailer de desfases. */
 void salida_test_quitar_desfases_blob(void);
+/* Solo para el arnes de host: rasga el MAGIC del trailer de desfases (como un
+ * corte a mitad de escritura). */
+void salida_test_rasgar_trailer(void);
 #endif
 
 /* Lo que hay ahora mismo. Nunca NULL. */

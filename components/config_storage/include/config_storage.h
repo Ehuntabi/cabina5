@@ -164,9 +164,13 @@ esp_err_t save_salida_offs(const int8_t *offs, size_t n);
 // apagon, con el margen del periodo de escritura. Sirve para ofrecer "estuviste
 // parado desde las 19:40" cuando se olvido declarar la parada.
 //
-// Devuelve 0 si nunca se escribio ninguna.
-uint32_t  load_salida_vida(void);
-esp_err_t save_salida_vida(uint32_t epoch_local);
+// Devuelve 0 si nunca se escribio ninguna. 'off_quince_out' recibe el desfase
+// horario (en cuartos) CON EL QUE SE TOMO la marca, o INT8_MIN (= "no se
+// sabe", RELOJ_OFF_DESCONOCIDO de reloj.h) si la marca es de un firmware
+// anterior o falta la clave: entonces el hueco no se puede corregir y se usa
+// la resta en bruto como antes (A2-03, auditoria del 29-nov-2026).
+uint32_t  load_salida_vida(int8_t *off_quince_out);
+esp_err_t save_salida_vida(uint32_t epoch_local, int8_t off_quince);
 
 /* Cuentakilometros del ULTIMO repostaje. Sirve para sacar los litros a los
  * cien: sin el, cada repostaje es un dato suelto y el consumo no se puede
