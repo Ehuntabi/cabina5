@@ -12,6 +12,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,23 +25,17 @@ void udp_rx_start(void);
 void udp_rx_enlace(char *ssid, size_t ssid_len, bool *asociado,
                    int *rssi_dbm, int *seg_sin_datos);
 
-/* POR QUE SE DESCARTA LO QUE LLEGA (auditoria del 14-oct-2026).
- *
- * Desde la pantalla, "la P4 no esta" y "la P4 habla otro idioma" (firmware
- * mezclado: otro tamano de mensaje o otra version) se veian IGUAL: -- y el
- * punto gris. Y no se arreglan igual -- una se arregla encendiendo la P4, la
- * otra grabando la placa que se quedo atras --, asi que hay que poder
- * distinguirlas sin un portatil. */
-typedef enum {
-    UDP_RX_DROP_NO = 0,      /* no se ha descartado nada: o no llega, o va bien */
-    UDP_RX_DROP_ORIGEN,      /* llega de una IP que no es la P4 */
-    UDP_RX_DROP_TAM,         /* tamano distinto: firmware de otro protocolo */
-    UDP_RX_DROP_VERSION,     /* version distinta: firmware de otra version */
-    UDP_RX_DROP_CRC,         /* la version cuadra pero el CRC no: ruido/corrupcion */
-} udp_rx_drop_t;
+/* A6-04 (auditoria del 29-nov-2026): la version de telemetria de la ULTIMA
+ * trama DESCARTADA por no ser de este protocolo (0 = no se ha descartado
+ * ninguna desde que arranco). Es el aviso que pedia H-31: "la P4 habla otro
+ * idioma: hay que regrabar una de las dos" se puede pintar en pantalla con
+ * esto, en vez de vivir solo en el log. Se limpia al llegar una trama buena. */
+uint8_t udp_rx_version_descartada(void);
 
-/* Ultimo descarte y que se vio en el (version y tamano del paquete). Los tres
- * punteros pueden ser NULL. */
+/* A6-04: la version que declara la P4 en su ultima trama BUENA (0 = todavia
+ * ninguna). Con una P4 v5 (anterior a la 6) los contadores del viaje se
+ * muestran como "--" (ver data_model.c, H-26). */
+uint8_t udp_rx_p4_version(void);
 
 /* Copia las credenciales actuales (para prefijar la pantalla de Ajustes). */
 void udp_rx_get_credentials(char *ssid_out, size_t ssid_len, char *pass_out, size_t pass_len);

@@ -96,16 +96,40 @@ if 'viaje_km_hi' not in encode or 'viaje_min_lo' not in encode:
 if 'MINI_NO_DATA_U16' not in encode or 'else' not in encode:
     raise SystemExit('el trozo sacado de udp_tx.c NO trae la rama del centinela')
 
-# ── Lo que RECOMPONE la cabina: las dos asignaciones de data_model.c.
-m = re.search(r'^.*dst\.viaje_km_decimas.*$|^.*tmp\.viaje_km_decimas.*$', modelo, re.M)
+# ── Lo que RECOMPONE la cabina (H-26, 29-nov-2026): ahora es un if/else que
+#    ademas mira la VERSION de la trama: con trama v5 (P4 de firmware anterior)
+#    los contadores se tratan como "sin dato". Se saca el BLOQUE ENTERO, no solo
+#    las dos asignaciones: si el else no entra, el caso de la P4 vieja no se
+#    probaria.
+m = re.search(r'^[ \t]*if \(msg->version >= MINI_PROTO_VERSION\)', modelo, re.M)
 if not m:
-    raise SystemExit('no encuentro la recomposicion de viaje_km_decimas en data_model.c')
+    raise SystemExit('no encuentro la guarda de version (H-26) en data_model.c')
 i = m.start()
-k = modelo.index('viaje_min_lo);', i)
-k = modelo.index('\n', k) + 1
+nivel = 0
+pos = i
+k = None
+while pos < len(modelo):
+    c = modelo[pos]
+    if c == '{':
+        nivel += 1
+    elif c == '}':
+        nivel -= 1
+        if nivel == 0:
+            # if/else: tras cerrar la rama del if viene el else y hay que
+            # llevarse las DOS ramas (mismo patron que el encode de arriba).
+            if modelo[pos + 1:pos + 40].lstrip().startswith('else'):
+                pos += 1
+                continue
+            k = pos + 1
+            break
+    pos += 1
+if k is None:
+    raise SystemExit('no encuentro el cierre del bloque H-26 en data_model.c')
 decode = modelo[i:k].replace('msg->', 'src.').replace('tmp.', 'dst.')
 if 'viaje_km_hi' not in decode or 'viaje_min_hi' not in decode:
     raise SystemExit('el trozo sacado de data_model.c no recompone los cuatro bytes')
+if 'MINI_NO_DATA_U16' not in decode or 'else' not in decode:
+    raise SystemExit('el trozo sacado de data_model.c NO trae la rama del centinela (H-26)')
 
 texto = (arnes.read_text()
          .replace('__ENCODE__', encode)

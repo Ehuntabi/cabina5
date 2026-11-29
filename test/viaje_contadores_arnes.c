@@ -34,6 +34,10 @@ static destino_t  dst;
 static void codifica(viaje_t t)
 {
     memset(&src, 0, sizeof(src));
+    /* La P4 real manda SU version en el primer byte (fuera del bloque extraido).
+     * La decodificacion la mira desde H-26: con trama v5 los contadores no son
+     * de fiar y se tratan como "sin dato". */
+    src.version = MINI_PROTO_VERSION;
 __ENCODE__
 }
 
@@ -99,6 +103,29 @@ static void caso_bytes(const char *que, double km, int64_t seg)
     }
 }
 
+/* H-26 (auditoria del 29-nov-2026): una P4 con firmware ANTERIOR manda la trama
+ * v5 con los cuatro bytes de los contadores a CERO (entraron en el relleno sin
+ * subir version). Cero es un valor legitimo (viaje recien abierto), asi que
+ * pintarlo seria mentir: la cabina debe tratarlos como "sin dato" (0xFFFF) y la
+ * tarjeta enseña "--". */
+static void caso_version_vieja(void)
+{
+    viaje_t t = { .km = 1234.5, .seconds_driving = 7200, .active = true };
+    codifica(t);                                   /* bytes con valores REALES... */
+    src.version = MINI_PROTO_VERSION_MIN_ACEPTADA; /* ...pero la trama es v5 */
+    decodifica();
+    pruebas++;
+    if (dst.viaje_km_decimas != MINI_NO_DATA_U16 || dst.viaje_minutos != MINI_NO_DATA_U16) {
+        printf("FALLO  %-46s -> %u dec / %u min (esperado 0xFFFF: P4 vieja)\n",
+               "trama v5 (P4 anterior): contadores como 'sin dato'",
+               dst.viaje_km_decimas, dst.viaje_minutos);
+        fallos++;
+    } else {
+        printf("ok     %-46s centinela 0xFFFF\n",
+               "trama v5 (P4 anterior): contadores como 'sin dato'");
+    }
+}
+
 int main(void)
 {
     /* Km: decimas, con redondeo al alza en el medio. */
@@ -142,6 +169,9 @@ int main(void)
      * enseñe "0,0 km / 0:00" de un viaje que no existe, en vez de "--" -- pasaba
      * el test en verde. */
     caso_sin_viaje();
+
+    /* H-26: la trama v5 (P4 de firmware anterior) NO da contadores validos. */
+    caso_version_vieja();
 
     /* Y el orden de los bytes, con los valores que se cruzan si se cambia. */
     caso_bytes("1200,0 km",     1200.0, 0);

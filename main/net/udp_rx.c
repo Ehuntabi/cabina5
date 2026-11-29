@@ -51,6 +51,22 @@ static const char *TAG = "udp_rx";
 static EventGroupHandle_t s_wifi_events;
 static uint32_t s_msgs_ok = 0;
 static uint32_t s_msgs_bad = 0;
+/* A6-04 (auditoria del 29-nov-2026): versiones vistas, para el aviso de
+ * firmware mezclado en la pantalla de Ajustes. Ambas viven solo en la tarea de
+ * recepcion (lecturas de la UI por la funcion getter: uint8, atomico en el
+ * ESP32). */
+static uint8_t s_p4_ver = 0;          /* version de la ultima trama buena */
+static uint8_t s_ver_descartada = 0;  /* ultima version rechazada (0 = ninguna) */
+
+uint8_t udp_rx_version_descartada(void)
+{
+    return s_ver_descartada;
+}
+
+uint8_t udp_rx_p4_version(void)
+{
+    return s_p4_ver;
+}
 
 /* Estado del enlace, para la pantalla de informacion (view_info.c): con esto se
  * distingue "no veo la red" de "estoy asociada pero la P4 no manda nada" de
@@ -844,10 +860,33 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         switch (id) {
             case WIFI_EVENT_STA_START:
                 ESP_LOGI(TAG, "STA start");
-                esp_wifi_connect();
+                /* A5-10 (auditoria del 29-nov-2026): el retorno NO se miraba.
+                 * Este camino es de un solo disparo (el evento no se repite):
+                 * si esp_wifi_connect() falla aqui (ESP_ERR_WIFI_STATE, visto
+                 * en vivo con un escaneo en marcha) nadie rearmaba el
+                 * temporizador de reconexion y rx_task se quedaba esperando
+                 * GOT_IP para siempre: cabina muda hasta ciclar el contacto.
+                 * Mismo patron que reconnect_timer_cb. */
+                {
+                    esp_err_t e = esp_wifi_connect();
+                    if (e != ESP_OK && !s_asociado) {
+                        ESP_LOGW(TAG, "connect en STA_START devolvio %s: "
+                                      "reintento en %d ms",
+                                 esp_err_to_name(e), s_reintento_ms);
+                        esp_timer_start_once(s_reconnect_timer,
+                                             (uint64_t)s_reintento_ms * 1000);
+                        if (s_reintento_ms < 8000) s_reintento_ms *= 2;
+                    }
+                }
                 break;
             case WIFI_EVENT_STA_CONNECTED:
                 s_asociado = true;
+                /* A5-11 (auditoria del 29-nov-2026): el comentario de abajo
+                 * decia "al asociar se vuelve a 1 s" pero NADIE lo hacia: tras
+                 * una recuperacion no mediada por un connect() con exito, la
+                 * proxima caida arrancaba con el espaciado viejo (hasta 8 s).
+                 * Se resetea AQUI, en el momento real de la asociacion. */
+                s_reintento_ms = 1000;
                 char ssid_ahora[sizeof(s_ssid)];
                 creds_copiar(ssid_ahora, sizeof(ssid_ahora), NULL, 0);
                 ESP_LOGI(TAG, "Asociado a %s", ssid_ahora);
@@ -951,7 +990,7 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
                  * fijos y s_reintento_ms no decidia nada -- con la P4 apagada,
                  * un intento por segundo durante horas y una linea de log por
                  * intento. Aqui se usa la escalera de verdad; al asociar se
-                 * vuelve a 1 s (ver WIFI_BIT_GOT_IP). */
+                 * vuelve a 1 s (STA_CONNECTED, A5-11 del 29-nov-2026). */
                 if (!s_escaneando) {
                     const uint32_t espera_ms = s_reintento_ms;
                     esp_timer_start_once(s_reconnect_timer,
@@ -1173,14 +1212,21 @@ static void rx_task(void *arg)
             ESP_LOGW(TAG, "drop: tam %d != %u (version %d)", n,
                      (unsigned)sizeof(mini_msg_t), v);
             s_msgs_bad++;
+            if (v >= 0) s_ver_descartada = (uint8_t)v;   /* A6-04: aviso en pantalla */
             manda_latido(sock);
             continue;
         }
         const mini_msg_t *msg = (const mini_msg_t *)buf;
-        if (msg->version != MINI_PROTO_VERSION) {
+        /* H-26 (auditoria del 29-nov-2026): se aceptan la version de esta
+         * pantalla (6) y la 5, que es la misma trama con los contadores del
+         * viaje sin garantia (P4 grabada antes de la 6). Otras versiones se
+         * descartan como siempre. */
+        if (msg->version < MINI_PROTO_VERSION_MIN_ACEPTADA ||
+            msg->version > MINI_PROTO_VERSION) {
             ESP_LOGW(TAG, "drop: version %u (esta pantalla habla la %u)",
                      msg->version, (unsigned)MINI_PROTO_VERSION);
             s_msgs_bad++;
+            s_ver_descartada = msg->version;            /* A6-04 */
             manda_latido(sock);
             continue;
         }
@@ -1192,6 +1238,8 @@ static void rx_task(void *arg)
             manda_latido(sock);
             continue;
         }
+        s_p4_ver = msg->version;              /* A6-04 */
+        s_ver_descartada = 0;                 /* trama buena: se acabo el aviso */
         data_model_update_from_msg(msg);
         reloj_set_desde_p4(msg->epoch_local, (int)(int8_t)msg->utc_off_quince);
         ultimo_rx_marcar();   /* enlace vivo: ver udp_rx_enlace() */

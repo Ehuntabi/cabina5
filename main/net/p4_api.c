@@ -95,8 +95,10 @@ static void avisar_cb(void *arg)
 /* ── Envio ─────────────────────────────────────────────────────────────────
  * Un solo camino de salida para todo lo que se manda a la P4: el POST contra su
  * portal, con Basic Auth y contando como entregado solo el 2xx. La orden de
- * silencio (p4_api_silenciar_alarma) usa el mismo, cambiando solo la URL: dos
- * copias de esto serian dos sitios donde arreglar el mismo fallo. */
+ * silencio de alarma usa el mismo, cambiando solo la URL: dos copias de esto
+ * serian dos sitios donde arreglar el mismo fallo. (A6-01, auditoria del
+ * 29-nov-2026: el comentario citaba p4_api_silenciar_alarma, borrada el
+ * 25-nov.) */
 static bool lanzar_a(const char *url, const char *cuerpo, p4_api_done_cb cb,
                      void *user_data);
 

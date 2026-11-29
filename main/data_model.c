@@ -125,10 +125,20 @@ void data_model_update_from_msg(const struct mini_msg *msg)
     /* Contadores del viaje en curso: los cuatro bytes sueltos de la trama se
      * recomponen aqui, en un solo sitio, para que nadie mas tenga que saber que
      * van partidos (ver mini_proto.h, bloque CONTADORES DEL VIAJE). */
-    tmp.viaje_km_decimas = (uint16_t)(((uint16_t)msg->viaje_km_hi  << 8) |
-                                       (uint16_t)msg->viaje_km_lo);
-    tmp.viaje_minutos    = (uint16_t)(((uint16_t)msg->viaje_min_hi << 8) |
-                                       (uint16_t)msg->viaje_min_lo);
+    /* H-26 (auditoria del 29-nov-2026): los contadores entraron en el relleno
+     * SIN subir version, asi que una P4 con firmware anterior (trama v5) los
+     * manda a CERO. Cero ES un valor legitimo (viaje recien abierto), asi que
+     * pintarlos seria mentir: con trama v5 se marcan "sin dato" (0xFFFF) y la
+     * tarjeta enseña "--" como ya hace con el centinela. */
+    if (msg->version >= MINI_PROTO_VERSION) {
+        tmp.viaje_km_decimas = (uint16_t)(((uint16_t)msg->viaje_km_hi  << 8) |
+                                           (uint16_t)msg->viaje_km_lo);
+        tmp.viaje_minutos    = (uint16_t)(((uint16_t)msg->viaje_min_hi << 8) |
+                                           (uint16_t)msg->viaje_min_lo);
+    } else {
+        tmp.viaje_km_decimas = MINI_NO_DATA_U16;
+        tmp.viaje_minutos    = MINI_NO_DATA_U16;
+    }
 
     /* Reloj de la P4. Se copia tal cual, incluido el 0 = "aun no tiene hora
      * buena": el que lo use ya distingue. */

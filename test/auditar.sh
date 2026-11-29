@@ -25,22 +25,20 @@ if [ -n "${CI:-}" ] && [ ! -f "build/$APP.bin" ]; then
     mal "no hay build/$APP.bin y en CI se compila antes de auditar: revisa el workflow (o el step del build)"
 fi
 
-echo "=== 1. El binario es el de la IDF que pide el proyecto (v5.5.5) ==="
+echo "=== 1. El binario es el de la IDF que pide el proyecto (v5.5.6) ==="
 # 7-oct-2026: este proyecto se migro de v5.4.4 a v5.5.5 para que los tres
-# (P4, cabina 3,5" y cabina 5") compartan un solo entorno. La regla sigue igual
-# de importante: compilar con otra IDF deja el firmware sin probar, y ahora la
-# que vale es la misma que la de la P4.
+# (P4, cabina 3,5" y cabina 5") compartan un solo entorno. 27-nov-2026: a la
+# 5.5.6 (la v5.5.5 no traia el arreglo del memcpy NULL del DMA de la SD).
+# La regla sigue igual de importante: compilar con otra IDF deja el firmware
+# sin probar, y ahora la que vale es la misma que la de la P4.
 BIN=$(ls "build/$APP.bin" 2>/dev/null | head -1)
 if [ -n "$BIN" ]; then
     # Se aceptan los sufijos "-joint" y "-dirty": el IDF de este PC lleva los
-    # parches del proyecto de la P4 y va etiquetado v5.5.5-joint (antes de la
-    # etiqueta, git describe daba v5.5.5-dirty por esos mismos parches sin
-    # commitear, ver scripts/aplicar_parche_idf.sh). Lo que importa es el
-    # numero; el sufijo solo dice de que arbol salio. Detectado el 10-nov-2026:
-    # la regla se quedo en "-dirty" y daba el build por malo.
-    strings "$BIN" | grep -qE '^v5\.5\.5(-joint|-dirty)?$' \
-        && ok "el .bin lleva IDF v5.5.5 (el mismo arbol parcheado que la P4)" \
-        || mal "el .bin NO lleva IDF v5.5.5 ($(strings "$BIN" | grep -oE '^v5\.[0-9]\.[0-9]+(-joint|-dirty)?$' | head -1))"
+    # parches del proyecto de la P4 (no-op en la 5.5.6, que ya los trae). Lo que
+    # importa es el numero; el sufijo solo dice de que arbol salio.
+    strings "$BIN" | grep -qE '^v5\.5\.6(-joint|-dirty)?$' \
+        && ok "el .bin lleva IDF v5.5.6 (el mismo arbol parcheado que la P4)" \
+        || mal "el .bin NO lleva IDF v5.5.6 ($(strings "$BIN" | grep -oE '^v5\.[0-9]\.[0-9]+(-joint|-dirty)?$' | head -1))"
     ver=$(strings "$BIN" | grep -oE '^v[0-9]+\.[0-9]+$' | head -1)
     [ -n "$ver" ] && ok "version embebida: $ver" || mal "el .bin no lleva version embebida (¿build sin tags?)"
 else
