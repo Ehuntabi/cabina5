@@ -684,5 +684,15 @@ void setup(void) {
      * nunca -- por eso la captura no salia. */
     capture_carousel_start();
 
+    /* REGRESION DE A1-03, arreglada el 29-nov-2026: app_main esta suscrita al
+     * Task WDT desde el principio para que un cuelgue del ARRANQUE reinicie la
+     * placa. Pero al volver de setup() la suscripcion se quedaba viva sin que
+     * nadie la alimentara (la tarea main no se borra del todo al volver), y el
+     * WDT saltaba cada ~10 s: bucle de reinicios con la placa ya arrancada
+     * (visto en la P4 v5.34 el 29-nov). El arranque ya esta protegido; a partir
+     * de aqui vigilan lvgl_wdog_task (que se suscribe ella misma) y el monitor
+     * SW: se DESUSCRIBE la tarea main y se acabaron los falsos disparos. */
+    esp_task_wdt_delete(NULL);
+
     logSection("Setup complete");
 }
