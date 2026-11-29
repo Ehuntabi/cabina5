@@ -389,6 +389,16 @@ static void enlace_timer_cb(lv_timer_t *t)
     bool asociado = false;
     int rssi = 0, sin_datos = -1;
     udp_rx_enlace(ssid, sizeof(ssid), &asociado, &rssi, &sin_datos);
+    /* A6-04 (auditoria del 29-nov-2026): firmware MEZCLADO -- la P4 manda una
+     * version del protocolo que esta pantalla no habla. No se arregla esperando
+     * ni tocando el Wi-Fi: hay que REGRABAR una de las dos. Antes este aviso
+     * vivia solo en el log de serie (H-31 se resolvio borrando el diagnostico);
+     * ahora se pinta aqui, en el mismo rotulo del enlace. */
+    if (udp_rx_version_descartada() != 0) {
+        lv_label_set_text(s_enlace, "P4: otro firmware (regrabar)");
+        lv_obj_set_style_text_color(s_enlace, UI_COLOR_RED, 0);
+        return;
+    }
     if (!asociado) {
         /* 235 px con la fuente real del rotulo (Inter 26, medido con el arnes
          * el 10-nov-2026). "P4: sin red (buscando)" mide 281 y "P4: sin red
@@ -480,6 +490,11 @@ static void ota_cancelar_cb(void *ud)
     (void)ud;
     ota_rx_olvidar();
     s_ota_preguntando = false;
+    /* A11-01 (auditoria del 29-nov-2026): el motivo de "no se pudo empezar"
+     * (H-35) solo se limpiaba con exito o en AL_DIA: una oferta NUEVA llegaba
+     * con el motivo VIEJO en rojo detras del dialogo "Actualizar pantalla?" --
+     * una contradiccion. Al cancelar, el motivo caduca. */
+    s_ota_no_pudo[0] = '\0';
     if (s_ota_lbl) {
         lv_label_set_text(s_ota_lbl, "");
         lv_obj_set_style_text_color(s_ota_lbl, UI_COLOR_TEXT_DIM, 0);
@@ -499,6 +514,10 @@ static void ota_btn_cb(lv_event_t *e)
     /* Este toque es "vuelve a empezar": si la comprobacion anterior dejo el
      * cartel ya preguntado, se limpia para que pregunte otra vez si hay nueva. */
     s_ota_preguntando = false;
+    /* A11-01 (auditoria del 29-nov-2026): igual que en ota_cancelar_cb -- el
+     * motivo viejo de un inicio fallido no debe seguir en rojo cuando empieza
+     * una comprobacion nueva. */
+    s_ota_no_pudo[0] = '\0';
 
     ota_rx_inicio_t r = ota_rx_comprobar();
     if (!s_ota_lbl) return;

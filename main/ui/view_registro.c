@@ -5891,6 +5891,12 @@ static void puntual_cancelar_cb(lv_event_t *e)
 static void terminar_salida_cb(lv_event_t *e)
 {
     (void)e;
+    /* A11-02 (auditoria del 29-nov-2026): el km de llegada tecleado en un
+     * cierre CANCELADO viajaba hasta aqui: este camino llama a
+     * viaje_do_finalizar DIRECTO (saltandose el editor de km y su reset), asi
+     * que el fin se enviaba con el km del cierre que el usuario habia
+     * cancelado. Se descarta al abrir el aviso de "Terminar el viaje?". */
+    s_viaje_km_llegada = 0;
     if (avisa_de_lo_abierto("Terminar el viaje?", viaje_do_finalizar)) return;
     viaje_finalizar_cb(e);   /* el mismo cartel de confirmacion de siempre */
 }
