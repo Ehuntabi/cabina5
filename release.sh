@@ -34,7 +34,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 REPO="Ehuntabi/cabina5"
-IDF_EXPORT="${IDF_EXPORT:-$HOME/.espressif/esp-idf-5.5/export.sh}"
+# A12-02, auditoria del 29-nov-2026: 5.5.6 es el unico punto de verdad. El
+# default viejo (~/.espressif/esp-idf-5.5) es un 5.5.5 real: sin IDF_EXPORT el
+# release bajaba de IDF en silencio.
+IDF_EXPORT="${IDF_EXPORT:-$HOME/.espressif/esp-idf-5.5.6/export.sh}"
 XTENSA_BIN="${XTENSA_BIN:-$HOME/.espressif/tools/xtensa-esp-elf/esp-14.2.0_20260121/xtensa-esp-elf/bin}"
 APP_BIN="build/cabina5.bin"
 RELDIR="$HOME/joint-releases"
@@ -182,6 +185,24 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 
+# ── 1b) la bateria rapida ANTES del tag (A12-09, auditoria del 29-nov-2026) ──
+# Ningun release corria tests antes de publicar: la regla "comprobarlo todo"
+# dependia de acordarse. Se corre la bateria --rapido (sin builds, segundos) y
+# se aborta si falla: abortar AQUI es gratis, con el tag ya creado quedaria un
+# tag huerfano. La ruta se puede cambiar con VERIFICAR= si joint vive en otro
+# sitio.
+VERIFICAR="${VERIFICAR:-$HOME/joint/scripts/verificar_todo.sh}"
+if [ ! -f "$VERIFICAR" ]; then
+    echo "ERROR: no encuentro la bateria de verificacion en $VERIFICAR"
+    echo "       (ajusta la variable VERIFICAR si tu arbol de joint esta en otro sitio)"
+    exit 1
+fi
+if ! bash "$VERIFICAR" --rapido; then
+    echo "ERROR: la bateria rapida ha fallado (ver arriba). Sin tests en verde no"
+    echo "       hay tag ni Release: arregla lo que falle y vuelve a lanzar release.sh."
+    exit 1
+fi
+
 # ── 2) el tag ───────────────────────────────────────────────────────────────
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
     if [ "$(git rev-list -n1 "$TAG")" != "$(git rev-parse HEAD)" ]; then
@@ -204,6 +225,21 @@ command -v xtensa-esp32s3-elf-gcc >/dev/null || { echo "ERROR: el compilador del
 idf.py reconfigure >/dev/null
 idf.py build >/dev/null
 echo "[ok] compilado"
+
+# ── 3b) la version de ESP-IDF que lleva DENTRO el binario == la que se usa ─────
+# A12-04 (auditoria del 29-nov-2026): la P4 lo comprobaba (p4/release.sh paso 3b)
+# y la cabina no: un arbol de build mezclado (objetos de otro IDF) publicaba un
+# .bin que dice un IDF distinto del que se cree usar. Misma tecnica: idf.py
+# --version contra `strings` del .bin.
+IDF_VER="$(idf.py --version 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+EN_BIN="$(strings "$APP_BIN" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -u | tr '\n' ' ')"
+echo "[info] ESP-IDF en uso: $IDF_VER · versiones dentro del .bin: $EN_BIN"
+case "$EN_BIN" in
+  *"$IDF_VER"*) echo "[ok] el binario lleva el IDF con el que se ha compilado" ;;
+  *) echo "ERROR: el .bin NO lleva $IDF_VER (lleva: $EN_BIN)."
+     echo "       Casi seguro es un arbol de build mezclado: borra build/ y repite."
+     exit 1 ;;
+esac
 
 # ── 4) verificar que la versión embebida == tag ─────────────────────────────
 EMB="$(python3 - "$APP_BIN" <<'PY'

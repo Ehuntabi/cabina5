@@ -76,7 +76,10 @@ set -euo pipefail
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$AQUI/.." && pwd)"
 REPO_GH="Ehuntabi/cabina5"
-IDF_EXPORT="${IDF_EXPORT:-$HOME/.espressif/esp-idf-5.5/export.sh}"
+# A12-02, auditoria del 29-nov-2026: 5.5.6 es el unico punto de verdad. El
+# default viejo (~/.espressif/esp-idf-5.5) es un 5.5.5 real: sin IDF_EXPORT se
+# grababa firmware compilado con un IDF distinto del publicado.
+IDF_EXPORT="${IDF_EXPORT:-$HOME/.espressif/esp-idf-5.5.6/export.sh}"
 # El toolchain del S3 NO lo mete export.sh en este PC (la instalacion de IDF se
 # hizo para la P4): sin esto, grabar en un terminal limpio fallaba al compilar
 # con "xtensa-esp32s3-elf-g++ was not found in the PATH". Es el mismo PATH que
@@ -418,14 +421,14 @@ fi
 # ── 8b) con --rapido, el .bin tiene que ser MAS NUEVO que el fuente ─────────
 # Esta ruta se salta la compilacion a proposito (para grabar rapido lo que ya
 # esta hecho), pero no puede grabar un build/ viejo: si un fichero de main/, de
-# components/, el CMakeLists.txt, partitions.csv o el sdkconfig.defaults es mas
-# nuevo que el .bin, ese binario NO lleva ese cambio y se grabaria firmware
-# antiguo con la version nueva. (components/ y partitions.csv no se miraban:
-# auditoria del 16-oct-2026.)
+# components/, el CMakeLists.txt, partitions.csv, el sdkconfig.defaults o un
+# idf_component.yml es mas nuevo que el .bin, ese binario NO lleva ese cambio y
+# se grabaria firmware antiguo con la version nueva. (components/, partitions.csv
+# e idf_component.yml no se miraban: auditorias del 16-oct y 29-nov-2026.)
 # OJO: sdkconfig NO se mira a proposito -- este script lo acaba de restaurar con
 # `git checkout` y su fecha es de ahora mismo, asi que daria siempre positivo.
 if [ "$RAPIDO" = "1" ]; then
-    MAS_NUEVO="$(find main components CMakeLists.txt partitions.csv sdkconfig.defaults \
+    MAS_NUEVO="$(find main components CMakeLists.txt partitions.csv sdkconfig.defaults idf_component.yml \
                  -type f -newer "$APP_BIN" -print -quit 2>/dev/null || true)"
     if [ -n "$MAS_NUEVO" ]; then
         echo "NO GRABO (--rapido): $APP_BIN es MAS ANTIGUO que $MAS_NUEVO, asi que"

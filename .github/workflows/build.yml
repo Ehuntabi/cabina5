@@ -43,10 +43,13 @@ jobs:
             echo "[ok] creado desde la plantilla"
           fi
 
+      # A12-01, auditoria del 29-nov-2026: v5.5.6 es el UNICO punto de verdad
+      # (es el IDF con el que se publican los .bin); antes el CI compilaba con
+      # 5.5.5, un firmware distinto del publicado.
       - name: esp-idf build
         uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
         with:
-          esp_idf_version: v5.5.5
+          esp_idf_version: v5.5.6
           target: esp32s3
           path: '.'
 
@@ -182,6 +185,13 @@ jobs:
       # aqui deja la pantalla con un firmware que no arranca.
       - name: La actualizacion OTA decide bien (version y sha256)
         run: bash cabina5/test/ota_version.sh
+
+      # Y la simulacion del viaje completo (A12-13, auditoria del 29-nov-2026):
+      # 178 comprobaciones del ciclo entero (salida, apuntes, cierre, envio a la
+      # P4). El arnes estaba en el repo pero fuera del CI y de la bateria: nadie
+      # lo ejecutaba y los fallos del ciclo no saltaban hasta la placa.
+      - name: La simulacion del viaje completo (sim_viaje)
+        run: bash cabina5/test/sim_viaje.sh
 
       - name: El contrato del canal de viaje, contra la P4
         run: bash p4/test/protocolo_cabina.sh p4 cabina5

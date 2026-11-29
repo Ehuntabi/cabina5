@@ -174,6 +174,9 @@ int main(void)
     caso_mas_nueva(NULL, "v1.30", false);
     caso_mas_nueva("", "v1.30", false);
     caso_mas_nueva("1.31", "v1.30", false);   /* sin la "v": no es el formato */
+    /* A4-06, auditoria del 29-nov-2026: los tramos absurdos no son versiones;
+     * la P4 aplica este mismo criterio al validar la subida. */
+    caso_mas_nueva("v1.1234567", "v1.30", false);
 
     /* ── 2. Solo se instala lo que es MAS NUEVO y es el fichero anunciado ── */
     caso_aceptable("v1.31", "v1.30", "v1.31", true);

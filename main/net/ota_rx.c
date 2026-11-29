@@ -132,6 +132,12 @@ static const char *TAG = "ota_rx";
 /* Si la descarga no avanza NADA en este rato, se da por parada (ver el bucle). */
 #define OTA_PARADA_MS         45000
 
+/* Plazo TOTAL de la descarga (A4-07, auditoria del 29-nov-2026). El vigilante
+ * de arriba mide silencio SIN BYTES; un servidor que gotea (un byte de vez en
+ * cuando) lo refresca siempre y dejaba la pantalla congelada horas. A los
+ * OTA_PLAZO_MS se aborta pase lo que pase, con su motivo. */
+#define OTA_PLAZO_MS          900000   /* 15 min */
+
 /* La respuesta de /api/pantalla/info son ~250 bytes. 1 KB da aire de sobra y,
  * si llegara mas, es que no es la respuesta del contrato: se rechaza. */
 #define OTA_INFO_MAX          1024
@@ -1036,12 +1042,15 @@ static uint8_t *reservar_buffer(size_t n)
 /* ── EL TASK WDT DURANTE LA VENTANA DE FLASH ──────────────────────────────
  *
  * Durante el borrado y la escritura de la particion la cache se apaga y NINGUNA
- * tarea que ejecute desde la flash puede latir: ni app_main ni el supervisor de
- * LVGL, que son las dos que estan suscritas al Task WDT (10 s, CONFIG_ESP_TASK_
- * WDT_PANIC=y). La OTA tarda mas que eso -- el borrado del hueco de 4 MB son
- * varios segundos y escribir 2,2 MB por Wi-Fi, otros quince --, asi que el WDT
- * reiniciaba la placa A MITAD de la actualizacion. Visto en la placa el
- * 17-oct-2026 probando la OTA desde el movil ("se reinicio sola, watchdog").
+ * tarea que ejecute desde la flash puede latir. Estan suscritas al Task WDT
+ * (10 s, CONFIG_ESP_TASK_WDT_PANIC=y) el supervisor de LVGL y, desde el
+ * 29-nov-2026, TAMBIEN app_main durante el arranque (A1-03, auditoria del
+ * 29-nov-2026; antes este comentario afirmaba que app_main estaba suscrita
+ * cuando no lo estaba -- residuo del arreglo a medias de H-25). La OTA tarda
+ * mas que eso -- el borrado del hueco de 4 MB son varios segundos y escribir
+ * 2,2 MB por Wi-Fi, otros quince --, asi que el WDT reiniciaba la placa A
+ * MITAD de la actualizacion. Visto en la placa el 17-oct-2026 probando la OTA
+ * desde el movil ("se reinicio sola, watchdog").
  *
  * No se desuscriben las tareas una a una (habria que conocer sus handles y en
  * que nucleo corre cada una, y una OTA es puntual): se alarga el plazo del WDT
@@ -1326,6 +1335,15 @@ static void tarea_actualizar(void *arg)
             snprintf(motivo, sizeof motivo,
                      "La descarga se ha quedado parada (%d s sin recibir nada)",
                      (int)OTA_PARADA_MS / 1000);
+            goto salir;
+        }
+        /* A4-07, auditoria del 29-nov-2026: plazo TOTAL de la descarga, ademas
+         * del vigilante de parada (que un servidor que gotea refresca siempre).
+         * Mismo patron que las otras salidas del bucle: motivo claro y
+         * `goto salir`, que devuelve pantalla, consumo y WDT. */
+        if ((esp_timer_get_time() - t_descarga_us) >
+            (int64_t)OTA_PLAZO_MS * 1000) {
+            snprintf(motivo, sizeof motivo, "La descarga lleva demasiado");
             goto salir;
         }
         int leido = esp_http_client_read(cli, (char *)buf, OTA_BUFFER);
