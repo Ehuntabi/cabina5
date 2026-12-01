@@ -63,14 +63,13 @@ static inline lv_color_t col2(uint32_t normal, uint32_t contraste)
     return lv_color_hex(s_contraste ? contraste : normal);
 }
 
-/* Objetos pintados una sola vez (bordes y rotulos): se apuntan aqui para
- * repintarlos cuando cambia el modo. Las cifras no hacen falta: se repintan
- * solas cada 500 ms. */
+/* Objetos pintados una sola vez (rotulos): se apuntan aqui para repintarlos
+ * cuando cambia el modo. Las cifras no hacen falta: se repintan solas cada
+ * 500 ms. */
 #define PALETA_MAX 48
 static lv_obj_t   *s_pal_obj[PALETA_MAX];
 static uint32_t    s_pal_normal[PALETA_MAX];
 static uint32_t    s_pal_contraste[PALETA_MAX];
-static bool        s_pal_borde[PALETA_MAX];
 static int         s_pal_n;
 
 /* Registra (y pinta) un rotulo: color normal y color en modo contraste. */
@@ -78,25 +77,10 @@ static void paleta_texto(lv_obj_t *o, uint32_t normal, uint32_t contraste)
 {
     if (!o) return;
     lv_obj_set_style_text_color(o, lv_color_hex(s_contraste ? contraste : normal), 0);
-    if (s_pal_n < PALETA_MAX && !s_pal_borde[s_pal_n]) {
-        s_pal_obj[s_pal_n] = o;
-        s_pal_normal[s_pal_n] = normal;
-        s_pal_contraste[s_pal_n] = contraste;
-        s_pal_borde[s_pal_n] = false;
-        s_pal_n++;
-    }
-}
-
-/* Lo mismo para el borde de una tarjeta. */
-static void paleta_borde(lv_obj_t *o, uint32_t normal, uint32_t contraste)
-{
-    if (!o) return;
-    lv_obj_set_style_border_color(o, lv_color_hex(s_contraste ? contraste : normal), 0);
     if (s_pal_n < PALETA_MAX) {
         s_pal_obj[s_pal_n] = o;
         s_pal_normal[s_pal_n] = normal;
         s_pal_contraste[s_pal_n] = contraste;
-        s_pal_borde[s_pal_n] = true;
         s_pal_n++;
     }
 }
@@ -136,31 +120,12 @@ static lv_color_t tinte_card(lv_color_t acento, uint8_t pct)
     return lv_color_make((uint8_t)r, (uint8_t)g, (uint8_t)bl);
 }
 
-/* Registra un borde del que solo tenemos el color normal: en modo contraste,
- * los azules y los grises pasan a blanco; el naranja y el amarillo se quedan,
- * que ya se leen bien. */
-static void paleta_borde_auto(lv_obj_t *o, lv_color_t color)
-{
-    uint32_t normal = color_rgb888(color);
-    uint32_t contraste = normal;
-    switch (normal) {
-        case 0x4FC3F7: case 0x66CCFF: case 0x29B6F6: case 0x888888:
-            contraste = 0xFFFFFF; break;
-        case 0xFFD54F:
-            contraste = 0xFFEB3B; break;
-        default:
-            break;
-    }
-    paleta_borde(o, normal, contraste);
-}
-
 /* Repinta todo lo registrado con el modo actual. */
 static void paleta_aplicar(void)
 {
     for (int i = 0; i < s_pal_n; ++i) {
         lv_color_t c = lv_color_hex(s_contraste ? s_pal_contraste[i] : s_pal_normal[i]);
-        if (s_pal_borde[i]) lv_obj_set_style_border_color(s_pal_obj[i], c, 0);
-        else                lv_obj_set_style_text_color(s_pal_obj[i], c, 0);
+        lv_obj_set_style_text_color(s_pal_obj[i], c, 0);
     }
 }
 

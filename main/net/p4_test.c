@@ -344,7 +344,7 @@ static void tarea(void *arg)
      *
      * OJO, AQUI ESTABA EL FALLO (13-oct-2026): se mandaba
      * {"op":"silencio","mask":0}, que la P4 NO CONOCE -- el cuerpo de verdad es
-     * {"alarmas":N}, el que arma p4_api_cuerpo_alarma() y el que espera la P4
+     * {"alarmas":N}, el que arma p4_api_cuerpo_alarma_sentido() y el que espera la P4
      * (config_server.c: "Cuerpo: {"alarmas":N} con el bitmask MINI_ALARM_*").
      * La P4 contestaba 400... y el test lo daba por BUENO, porque aceptaba
      * cualquier 4xx como "la P4 autentico y enruto". Pero un 400 quiere decir

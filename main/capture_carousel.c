@@ -438,7 +438,6 @@ void capture_carousel_start(void)
 
 #else
 
-
 #if CAPTURE_PEAJE_DIAG
 /* DIAGNOSTICO: recorre TODOS los formularios, uno cada 3 s, y vuelca el arbol de
  * cada uno al log. Con esto se mide la geometria de todas las pantallas de una
@@ -458,22 +457,6 @@ static int s_diag_paso = 0;
  * inclinacion), declarados donde se usan. */
 void view_info_diag_arbol(void);
 void view_inclinacion_diag_arbol(void);
-
-/* Arranca el carrusel de subpantallas desde la tarea de LVGL (ver arriba). */
-static void subpantallas_arranque_cb(lv_timer_t *t)
-{
-    (void)t;
-    nav_subpantallas_arrancar();
-}
-
-/* Y ademas, cada 3 s, vuelca la geometria de la subpantalla que se este viendo:
- * asi cada foto del usuario se puede contrastar con los numeros. */
-static void subpantallas_medir_cb(lv_timer_t *t)
-{
-    (void)t;
-    const int cat = nav_subpantallas_categoria();
-    if (cat >= 0) view_registro_diag_arbol(cat);
-}
 
 static void pernocta_diag_cb(lv_timer_t *t)
 {

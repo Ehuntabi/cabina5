@@ -128,19 +128,6 @@ void nav_ir_a_registros(void)
                      NAV_ANIM_MS, 0, false);
 }
 
-void nav_ir_a_paseo(void)
-{
-    lv_obj_t *scr = lv_scr_act();
-    if (scr == s_ajustes_screen) {
-        s_current = NAV_REGISTRO;
-        lv_scr_load_anim(s_screens[NAV_REGISTRO], LV_SCR_LOAD_ANIM_MOVE_BOTTOM,
-                         NAV_ANIM_MS, 0, false);
-    } else {
-        nav_ir_a_registros();
-    }
-    view_registro_paseo_mostrar();
-}
-
 void nav_ir_a_sin_cerrar(void)
 {
     nav_ir_a_registros();

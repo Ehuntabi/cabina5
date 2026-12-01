@@ -335,11 +335,6 @@ void confirm_screen_ok_destructivo(void)
      *
      * La funcion se queda (vacia) porque la llaman varios sitios y borrarla
      * obligaria a tocarlos todos para nada. */
-    return;
-#if 0
-    if (!s_ok_btn || !s_no_btn) return;
-    btn_color(s_ok_btn, COL_ACCION_STOP);
-#endif
 }
 
 void confirm_screen_close(void)

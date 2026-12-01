@@ -1081,7 +1081,7 @@ void view_ajustes_create(lv_obj_t *parent)
     /* AQUI ESTABA EL BOTON "Ver todas las pantallas" (modo paseo). El usuario lo
      * mando quitar el 16-oct-2026: es una herramienta de taller y en el menu de
      * Configuracion solo hace ruido. El modo paseo sigue en el codigo
-     * (view_registro_paseo_* / nav_ir_a_paseo, ver view_registro.h) y se puede
+     * (view_registro_paseo_*, ver view_registro.h) y se puede
      * volver a colgar de un boton si algun dia hace falta; para revisar las
      * pantallas sin tactil esta ademas el carrusel del modo captura
      * (capture_carousel.c). */

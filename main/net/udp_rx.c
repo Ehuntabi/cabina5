@@ -63,10 +63,6 @@ uint8_t udp_rx_version_descartada(void)
     return s_ver_descartada;
 }
 
-uint8_t udp_rx_p4_version(void)
-{
-    return s_p4_ver;
-}
 
 /* Estado del enlace, para la pantalla de informacion (view_info.c): con esto se
  * distingue "no veo la red" de "estoy asociada pero la P4 no manda nada" de

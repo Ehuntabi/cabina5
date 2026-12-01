@@ -30,7 +30,7 @@
  * despues de arrancar, sin tocar la pantalla. Se puso para cazar el "peaje en
  * negro" con el log a mano: pulsar el boton no se puede hacer desde el PC, y el
  * fallo hay que verlo en la traza. Cerrado el 9-oct-2026: el volcado periodico
- * (subpantallas_medir_cb, cada 3 s) provocaba un panic esporadico
+ * (la medida periodica de la subpantalla, cada 3 s) provocaba un panic esporadico
  * (LoadProhibited, EXCVADDR 0x2c) al chocar con las actualizaciones normales
  * de la UI -- reinicios en bucle, sin relacion con el propio contenido de las
  * pantallas. Diagnostico ya cumplido (sirvio para todo el repaso de

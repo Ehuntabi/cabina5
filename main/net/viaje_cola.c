@@ -735,21 +735,6 @@ bool viaje_cola_credenciales_mal(void)
  * aviso. */
 #define INTENTOS_5XX_ATASCO 3
 
-/* Descarta a mano la entrada de cabeza (el apunte que la P4 no acepta) y deja
- * seguir a los de detras.
- *
- * POR QUE HACE FALTA (auditoria del 13-oct-2026): la cola NO descarta nunca una
- * entrada por un codigo de respuesta -- a proposito, porque un 400 casi siempre
- * es "la P4 es mas vieja" y el apunte entra solo en cuanto se actualice --,
- * pero eso significaba que un apunte que la P4 NUNCA va a aceptar atasca la
- * cola ENTERA para siempre: los siguientes se apilan detras y a los 16
- * (VIAJE_COLA_CAPACIDAD) ya no se puede ni anotar ni cerrar el viaje. La salida
- * que habia era "borralo desde la pantalla" ("sin cerrar" lleva a esa lista),
- * pero esa lista son los eventos de la SALIDA, no la cola: no habia NINGUNA
- * forma de quitar un apunte encolado. Esto la da, con confirmacion en pantalla
- * (lo decide el usuario, no un codigo de respuesta).
- *
- * Devuelve si habia algo que descartar. */
 /* ¿Hay en la cola algun apunte pendiente de la operacion 'op'?
  *
  * Existe para RECONCILIAR al arrancar (auditoria de integridad del 13-oct-2026,
@@ -919,10 +904,11 @@ bool viaje_cola_ultima_es_op_de(const char *op, const char *destino)
     return strlen(destino) == largo && memcmp(p, destino, largo) == 0;
 }
 
-/* Marca en el diario lo que se tira a mano. Se llama con el cuerpo ya leido
- * (ver viaje_cola_descartar_cabeza). Un descarte NO es una entrega: queda dicho
- * en el diario para que no se reenvie nunca y para que se pueda auditar. */
-/* Devuelve true si la marca de DESCARTADO ha quedado grabada. Si devuelve
+/* Marca en el diario lo que se tira a mano: un descarte NO es una entrega, y
+ * queda dicho en el diario para que no se reenvie nunca y se pueda auditar. Se
+ * llama con el cuerpo ya leido (ver viaje_cola_descartar_cabeza).
+ *
+ * Devuelve true si la marca de DESCARTADO ha quedado grabada. Si devuelve
  * false, quien llama NO puede borrar la entrada de la cola: el apunte seguiria
  * pendiente en el diario y el reparto lo volveria a encolar (auditoria del
  * 25-nov-2026, H-44: "se descarta, reaparece y vuelve a atascar la cola").
@@ -942,6 +928,21 @@ static bool diario_descarta(const char *cuerpo, bool desde_ui)
     return ok;
 }
 
+/* Descarta a mano la entrada de cabeza (el apunte que la P4 no acepta) y deja
+ * seguir a los de detras.
+ *
+ * POR QUE HACE FALTA (auditoria del 13-oct-2026): la cola NO descarta nunca una
+ * entrada por un codigo de respuesta -- a proposito, porque un 400 casi siempre
+ * es "la P4 es mas vieja" y el apunte entra solo en cuanto se actualice --,
+ * pero eso significaba que un apunte que la P4 NUNCA va a aceptar atasca la
+ * cola ENTERA para siempre: los siguientes se apilan detras y a los 16
+ * (VIAJE_COLA_CAPACIDAD) ya no se puede ni anotar ni cerrar el viaje. La salida
+ * que habia era "borralo desde la pantalla" ("sin cerrar" lleva a esa lista),
+ * pero esa lista son los eventos de la SALIDA, no la cola: no habia NINGUNA
+ * forma de quitar un apunte encolado. Esto la da, con confirmacion en pantalla
+ * (lo decide el usuario, no un codigo de respuesta).
+ *
+ * Devuelve si habia algo que descartar. */
 bool viaje_cola_descartar_cabeza(void)
 {
     /* SOLO SI SIGUE ATASCADA, y todo dentro del MISMO cerrojo.

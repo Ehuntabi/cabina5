@@ -133,11 +133,9 @@ void p4_api_cuerpo_descartar(char *out, size_t n, uint32_t id, int forzar,
 bool p4_api_alarma_sentido(uint8_t mask, int silenciar, p4_api_done_cb cb,
                            void *user_data);
 
-/* Monta el cuerpo JSON, expuesto aparte para poder comprobarlo sin red. */
-void p4_api_cuerpo_alarma(char *out, size_t n, uint8_t mask);
-
-/* Igual, pero diciendo si se quiere CALLAR (silenciar=1) o VOLVER A SONAR (0).
- * p4_api_cuerpo_alarma() es esta misma con 1. */
+/* Monta el cuerpo JSON de /api/alarma, diciendo si se quiere CALLAR
+ * (silenciar=1) o VOLVER A SONAR (0). Expuesta aparte para poder comprobarla
+ * sin red. */
 void p4_api_cuerpo_alarma_sentido(char *out, size_t n, uint8_t mask, int silenciar);
 
 #ifdef __cplusplus

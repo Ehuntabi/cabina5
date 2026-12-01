@@ -29,9 +29,10 @@ void view_info_create(lv_obj_t *parent);
  * visible todo el rato mientras quede algo, no saltar "al apagar". */
 void view_info_set_pendientes(size_t pendientes);
 
-/* Modo de alto contraste, que va con el brillo: 100% = contraste alto.
- * Lo llaman la propia pantalla de datos (doble toque o toque largo) y el boton
- * de Ajustes. */
+/* Modo de alto contraste. Hoy NO lo enciende nadie: se quito del brillo el
+ * 9-oct-2026 y no tiene boton; la maquinaria se conserva por si algun dia se
+ * quiere un "modo sol" (ver el comentario de view_info_set_contraste, en
+ * view_info.c). */
 void view_info_set_contraste(bool activo);
 
 /* Cuantos apuntes quedan ABIERTOS (declarados y sin cerrar). Comparte pastilla

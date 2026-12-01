@@ -37,17 +37,12 @@ typedef struct {
 
 /* ── I2C ──────────────────────────────────────────────────────────────────── */
 esp_err_t bsp_i2c_init(void);
-i2c_master_bus_handle_t bsp_i2c_get_bus_handle(void);
-esp_err_t bsp_i2c_deinit(void);
 
 /* ── Pantalla ─────────────────────────────────────────────────────────────── */
 /* Arranca panel RGB + tactil + LVGL. La retroiluminacion se enciende al final
  * (y la ajusta luego brillo.c con el nivel guardado). Devuelve NULL si algo
  * falla. */
 lv_display_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg);
-
-/* Indice del LVGL (tactil). Ya queda listo dentro del arranque. */
-lv_indev_t *bsp_display_get_input_dev(void);
 
 /* Mutex de LVGL (lo usa la app para tocar la UI desde otras tareas). */
 bool bsp_display_lock(uint32_t timeout_ms);
@@ -60,8 +55,6 @@ esp_err_t bsp_display_brightness_set(int brightness_percent);
  * espera (ver OTA_AUTO_INACTIVO_S en net/ota_rx.c). */
 int bsp_touch_segundos_sin_tocar(void);
 int bsp_display_brightness_get(void);
-esp_err_t bsp_display_backlight_off(void);
-esp_err_t bsp_display_backlight_on(void);
 
 #ifdef __cplusplus
 }

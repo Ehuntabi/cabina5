@@ -25,8 +25,6 @@ void dobles_nvs_borra(void);
 
 bool        dobles_nvs_tiene(const char *clave);   /* ¿existe esa clave? */
 const char *dobles_nvs_cadena(const char *clave);  /* valor de texto, o NULL */
-uint32_t    dobles_nvs_numero(const char *clave, uint32_t por_defecto);
-size_t      dobles_nvs_claves(void);               /* cuantas claves hay ahora */
 
 /* A partir de aqui TODA escritura (cuerpo o indice) devuelve
  * ESP_ERR_NVS_NOT_ENOUGH_SPACE, como una NVS llena de verdad. */
@@ -52,7 +50,6 @@ void dobles_nvs_open_ro_falla(unsigned desde);
 
 void   dobles_p4_limpia(void);              /* olvida los envios y pone estado 200 */
 void   dobles_p4_estado(int estado);        /* codigo HTTP que "contesta" (0 = no hay) */
-void   dobles_p4_respuesta(const char *resp);   /* cuerpo de la respuesta */
 size_t dobles_p4_enviados(void);            /* cuantos POST ha recibido la P4 */
 const char *dobles_p4_cuerpo(size_t i);     /* el i-esimo cuerpo, EN ORDEN DE ENVIO */
 

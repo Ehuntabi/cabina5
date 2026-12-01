@@ -32,11 +32,6 @@ void udp_rx_enlace(char *ssid, size_t ssid_len, bool *asociado,
  * esto, en vez de vivir solo en el log. Se limpia al llegar una trama buena. */
 uint8_t udp_rx_version_descartada(void);
 
-/* A6-04: la version que declara la P4 en su ultima trama BUENA (0 = todavia
- * ninguna). Con una P4 v5 (anterior a la 6) los contadores del viaje se
- * muestran como "--" (ver data_model.c, H-26). */
-uint8_t udp_rx_p4_version(void);
-
 /* Copia las credenciales actuales (para prefijar la pantalla de Ajustes). */
 void udp_rx_get_credentials(char *ssid_out, size_t ssid_len, char *pass_out, size_t pass_len);
 

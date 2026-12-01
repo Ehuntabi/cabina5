@@ -104,16 +104,6 @@ int bsp_display_brightness_get(void)
     return s_brillo_pct;
 }
 
-esp_err_t bsp_display_backlight_off(void)
-{
-    return bsp_display_brightness_set(0);
-}
-
-esp_err_t bsp_display_backlight_on(void)
-{
-    return bsp_display_brightness_set(100);
-}
-
 /* ── Bus I2C ──────────────────────────────────────────────────────────────── */
 esp_err_t bsp_i2c_init(void)
 {
@@ -131,19 +121,6 @@ esp_err_t bsp_i2c_init(void)
         ESP_LOGE(TAG, "i2c_new_master_bus: %s", esp_err_to_name(err));
         s_i2c_bus = NULL;
     }
-    return err;
-}
-
-i2c_master_bus_handle_t bsp_i2c_get_bus_handle(void)
-{
-    return s_i2c_bus;
-}
-
-esp_err_t bsp_i2c_deinit(void)
-{
-    if (!s_i2c_bus) return ESP_OK;
-    esp_err_t err = i2c_del_master_bus(s_i2c_bus);
-    s_i2c_bus = NULL;
     return err;
 }
 
@@ -816,11 +793,6 @@ lv_display_t *bsp_display_start_with_config(const bsp_display_cfg_t *cfg)
      * justo despues y reaplica lo mismo, es idempotente). */
     bsp_display_brightness_set(100);
     return s_disp;
-}
-
-lv_indev_t *bsp_display_get_input_dev(void)
-{
-    return s_indev;
 }
 
 bool bsp_display_lock(uint32_t timeout_ms)

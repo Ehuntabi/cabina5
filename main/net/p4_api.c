@@ -530,11 +530,6 @@ void p4_api_cuerpo_descartar(char *out, size_t n, uint32_t id, int forzar,
                  (unsigned long)id, p4_api_dev_id(), forzar ? ",\"forzar\":true" : "");
 }
 
-void p4_api_cuerpo_alarma(char *out, size_t n, uint8_t mask)
-{
-    p4_api_cuerpo_alarma_sentido(out, n, mask, 1);
-}
-
 /* Manda TAMBIEN el sentido: 1 = callar, 0 = volver a sonar.
  *
  * Antes solo iba la mascara, y la P4 entendia "callar" SIEMPRE: apagar el
@@ -570,5 +565,4 @@ bool p4_api_viaje_inicio(uint32_t id, const char *destino, uint32_t fecha_dias,
                          token);
     return lanzar(cuerpo, cb);
 }
-
 

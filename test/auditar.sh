@@ -216,5 +216,29 @@ if [ -n "$BIN" ]; then
     fi
 fi
 
+echo "=== 13. Simbolos retirados: no vuelven (limpieza del 30-nov-2026) ==="
+# Codigo muerto quitado en la limpieza del 30-nov-2026 (auditoria de codigo
+# muerto de la P4 y la cabina). Si alguno reaparece es que se ha recuperado
+# codigo viejo de una rama, o que se ha vuelto a escribir una funcion que ya no
+# llama nadie: las dos cosas se dicen aqui y no dentro de seis meses. NO estan
+# los que se conservan a proposito: viaje_cola_tiene_op_pendiente y
+# view_info_set_contraste se quedan porque tienen nota de conservacion, y los
+# ganchos de la maqueta tambien.
+# `grep -w` respeta el guion bajo: p4_api_cuerpo_alarma no casa con _sentido ni
+# paleta_borde con _auto, que es justo lo que se quiere.
+RETIRADOS="bsp_display_backlight_off bsp_display_backlight_on bsp_i2c_get_bus_handle bsp_i2c_deinit bsp_display_get_input_dev subpantallas_arranque_cb subpantallas_medir_cb p4_api_cuerpo_alarma udp_rx_p4_version paleta_borde_auto paleta_borde nav_ir_a_paseo dobles_nvs_numero dobles_nvs_claves dobles_p4_respuesta"
+resucitados=""
+for s in $RETIRADOS; do
+    hit=$(grep -rnwE "$s" main components test --include="*.c" --include="*.h" 2>/dev/null | head -3)
+    [ -n "$hit" ] && resucitados="$resucitados$hit
+"
+done
+if [ -z "$resucitados" ]; then
+    ok "ninguno de los simbolos retirados ha vuelto"
+else
+    mal "simbolos retirados que han vuelto:"
+    printf '%s' "$resucitados" | sed 's/^/        /'
+fi
+
 echo
 if [ "$fallos" -eq 0 ]; then echo "AUDITORIA OK"; exit 0; else echo "AUDITORIA: $fallos FALLOS"; exit 1; fi

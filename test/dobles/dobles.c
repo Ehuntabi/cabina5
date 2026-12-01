@@ -282,20 +282,6 @@ const char *dobles_nvs_cadena(const char *clave)
     return (e && !e->es_numero) ? e->cadena : NULL;
 }
 
-uint32_t dobles_nvs_numero(const char *clave, uint32_t por_defecto)
-{
-    nvs_entrada_t *e = nvs_busca(NVS_NS_COLA, clave);
-    return (e && e->es_numero) ? e->numero : por_defecto;
-}
-
-size_t dobles_nvs_claves(void)
-{
-    size_t n = 0;
-    for (size_t i = 0; i < NVS_CLAVES_MAX; i++)
-        if (s_nvs[i].usado && strcmp(s_nvs[i].ns, NVS_NS_COLA) == 0) n++;
-    return n;
-}
-
 void dobles_nvs_sin_espacio(bool activo) { s_sin_espacio = activo; }
 void dobles_nvs_indices_sin_espacio(bool activo) { s_indices_sin_espacio = activo; }
 
@@ -322,11 +308,6 @@ void dobles_p4_limpia(void)
 }
 
 void dobles_p4_estado(int estado) { s_p4_estado = estado; }
-
-void dobles_p4_respuesta(const char *resp)
-{
-    copia(s_p4_respuesta, sizeof s_p4_respuesta, resp ? resp : "");
-}
 
 size_t dobles_p4_enviados(void) { return s_p4_n; }
 
