@@ -204,9 +204,16 @@ echo "=== 12. El build no puede ser mas viejo que el codigo ==="
 # .bin y esta regla se ponia en rojo sola (E-08, verificacion del 29-nov-2026):
 # se excluye, que es el unico fichero que el proceso de publicacion toca a
 # posta despues de compilar.
+#
+# EXCEPCION 2 (07-dic-2026, A6-02): sdkconfig. El trap de release.sh/grabar.sh
+# lo RESTAURA al salir para devolver los cambios del usuario y esa copia le
+# pone mtime nueva, posterior al .bin. El .bin se compilo con el sdkconfig
+# COMMITEADO, no con el que se restaura (si el arbol esta sucio, release.sh no
+# publica); su mtime no dice nada del binario. Se excluye para que un release
+# correcto no deje la auditoria en rojo sola.
 if [ -n "$BIN" ]; then
-    mas_nuevo=$(find main components partitions.csv sdkconfig -newer "$BIN" \
-                \( -name '*.c' -o -name '*.h' -o -name '*.csv' -o -name 'sdkconfig' \) \
+    mas_nuevo=$(find main components partitions.csv -newer "$BIN" \
+                \( -name '*.c' -o -name '*.h' -o -name '*.csv' \) \
                 2>/dev/null | grep -v managed_components \
                 | grep -v '^main/wifi_credentials.h$' | head -3)
     if [ -n "$mas_nuevo" ]; then

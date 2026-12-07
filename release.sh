@@ -157,12 +157,12 @@ SDK_HABIA=0
 LOCK_HABIA=0
 restaurar_sdk_lock() {
     if [ -n "$SDK_RESPALDO" ]; then
-        if [ "$SDK_HABIA" = 1 ]; then cp "$SDK_RESPALDO" sdkconfig 2>/dev/null || true
+        if [ "$SDK_HABIA" = 1 ]; then cp -p "$SDK_RESPALDO" sdkconfig 2>/dev/null || true
         else rm -f sdkconfig; fi
         rm -f "$SDK_RESPALDO"
     fi
     if [ -n "$LOCK_RESPALDO" ]; then
-        if [ "$LOCK_HABIA" = 1 ]; then cp "$LOCK_RESPALDO" dependencies.lock 2>/dev/null || true
+        if [ "$LOCK_HABIA" = 1 ]; then cp -p "$LOCK_RESPALDO" dependencies.lock 2>/dev/null || true
         else rm -f dependencies.lock; fi
         rm -f "$LOCK_RESPALDO"
     fi
