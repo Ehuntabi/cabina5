@@ -26,7 +26,14 @@ static bool s_simulado;
 void data_model_update_from_msg(const struct mini_msg *msg)
 {
     if (s_simulado) return;   /* modo captura: mandan los datos simulados */
-    if (!msg || msg->version != MINI_PROTO_VERSION) return;
+    /* A4-01 (auditoria del 07-dic-2026): aqui se exigia version EXACTA y eso
+     * tiraba entera la trama v5 de una P4 con firmware anterior, que udp_rx
+     * acepta a proposito (MINI_PROTO_VERSION_MIN_ACEPTADA..MINI_PROTO_VERSION)
+     * y ya valida alli. La pantalla se quedaba en "--" sin avisar. El rango es
+     * el mismo que el de udp_rx; la rama de contadores de abajo sigue mirando
+     * la version para no creerse los ceros del relleno de la v5. */
+    if (!msg || msg->version < MINI_PROTO_VERSION_MIN_ACEPTADA ||
+        msg->version > MINI_PROTO_VERSION) return;
 
     /* Construir el snapshot completo en una copia local y solo entrar en
      * la seccion critica para el swap final: la seccion critica queda

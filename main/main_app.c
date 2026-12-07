@@ -321,6 +321,19 @@ static void aviso_perdidas_cb(lv_timer_t *t)
              (int)s_nvs_borrada_al_arrancar, cola);
 }
 
+/* A4-N1 (auditoria del 07-dic-2026): el "fin" lleva el destino del cambio si lo
+ * hubo y, si no, el nombre con el que se abrio la salida. La reconciliacion
+ * tiene que preguntar por ESA misma expresion; antes preguntaba siempre por
+ * salida->nombre, con lo que rechazaba el fin de un viaje renombrado y no podia
+ * distinguir el fin de un viaje anterior en el caso normal. */
+static bool fin_encolado_es_de_esta_salida(const salida_vista_t *s)
+{
+    if (!s) return false;
+    char destino_nuevo[24] = {0};
+    load_trip_destino_nuevo(destino_nuevo, sizeof destino_nuevo);
+    return viaje_cola_ultima_es_fin_de(s->nombre, destino_nuevo);
+}
+
 static void reconciliar_viaje_al_arrancar(void)
 {
     /* SI EL ESTADO NO SE PUEDE LEER, NO SE TOCA NADA (auditoria del 14-oct-2026):
@@ -365,10 +378,13 @@ static void reconciliar_viaje_al_arrancar(void)
      * A2-02 (auditoria del 29-nov-2026): el "ultimo" no bastaba -- un fin viejo
      * ATASCADO (sin nada encolado detras) tambien era el ultimo y cerraba en
      * local el viaje NUEVO. Se compara el destino del fin con el de la salida
-     * de ahora: si no cuadran, el fin es de otro viaje y no se toca nada. */
+     * de ahora: si no cuadran, el fin es de otro viaje y no se toca nada.
+     * A4-N1 (07-dic-2026): "el de la salida de ahora" es el destino nuevo si el
+     * viaje se renombro y, si no, el nombre con el que se abrio; ver
+     * fin_encolado_es_de_esta_salida(). */
     const salida_vista_t *s_activa = salida_get();
     if (activo && s_activa &&
-        viaje_cola_ultima_es_op_de("fin", s_activa->nombre)) {
+        fin_encolado_es_de_esta_salida(s_activa)) {
         ESP_LOGW(TAG, "cierre ENCOLADO y el viaje sigue abierto aqui: lo cierro "
                       "en local en vez de reabrirlo");
         /* EL RETORNO SE MIRA (auditoria del 27-oct-2026, hallazgo cab5-core-03):
@@ -449,9 +465,11 @@ static void reconciliar_viaje_al_arrancar(void)
      * comentario de arriba avisa que no hay que hacer --, asi que un fin viejo
      * atascado cerraba la salida de la puntual nueva: la pantalla la daba por
      * terminada, la P4 la tenia abierta y los apuntes de esa salida se perdian.
-     * Con A2-02 se compara ademas el destino del fin con el de esta salida. */
+     * Con A2-02 se compara ademas el destino del fin con el de esta salida;
+     * A4-N1 usa el mismo destino que arma el fin (ver
+     * fin_encolado_es_de_esta_salida()). */
     const salida_vista_t *s_actual = salida_get();
-    if (s_actual && viaje_cola_ultima_es_op_de("fin", s_actual->nombre)) {
+    if (s_actual && fin_encolado_es_de_esta_salida(s_actual)) {
         ESP_LOGW(TAG, "salida abierta y el viaje ya no consta activo, con el "
                       "cierre encolado: cierro la salida");
         salida_cerrar();

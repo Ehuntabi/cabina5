@@ -557,8 +557,8 @@ int main(void)
            "y el fin, el ULTIMO");
     }
 
-    /* ── 9. A2-02: un fin atascado de OTRO viaje no cuenta como propio ────── */
-    printf("\n=== 9. Un fin atascado de OTRO viaje no cierra el nuevo (A2-02) ===\n");
+    /* ── 9. A2-02/A4-N1: un fin atascado de OTRO viaje no cuenta como propio ── */
+    printf("\n=== 9. Un fin atascado de OTRO viaje no cierra el nuevo (A2-02/A4-N1) ===\n");
     arranca_limpio();
     cuerpo_fin(b, sizeof b, 950);      /* el fin lleva "destino":"Casa" */
     ok(viaje_cola_push(b, NULL), "el fin del viaje 'Casa' se encola");
@@ -569,6 +569,27 @@ int main(void)
        "con el destino del viaje NUEVO, NO lo es (A2-02)");
     ok(!viaje_cola_ultima_es_op_de("registro", "Casa"),
        "y tampoco confunde un registro con un fin");
+
+    /* A4-N1 (auditoria del 07-dic-2026): el fin de un viaje NORMAL tambien lleva
+     * destino (el nombre con el que se abrio la salida) y el de un viaje
+     * RENOMBRADO lleva el nuevo. La reconciliacion compara esa misma pareja:
+     * antes preguntaba siempre por el nombre de la salida, asi que rechazaba el
+     * fin del renombrado y no podia frenar el de un viaje anterior normal. */
+    arranca_limpio();
+    snprintf(b, sizeof b, "{\"op\":\"fin\",\"id\":952,\"eventos\":3,\"destino\":\"Playa\"}");
+    ok(viaje_cola_push(b, NULL), "el fin del viaje normal 'Playa' se encola");
+    ok(viaje_cola_ultima_es_fin_de("Playa", ""),
+       "viaje normal: el nombre de la salida es el destino del fin");
+    ok(!viaje_cola_ultima_es_fin_de("Casa", ""),
+       "y el fin de 'Playa' no cierra el viaje NUEVO 'Casa' (A4-N1)");
+
+    arranca_limpio();
+    snprintf(b, sizeof b, "{\"op\":\"fin\",\"id\":953,\"eventos\":3,\"destino\":\"Casa\"}");
+    ok(viaje_cola_push(b, NULL), "el fin del viaje renombrado a 'Casa' se encola");
+    ok(viaje_cola_ultima_es_fin_de("Playa", "Casa"),
+       "viaje renombrado: el destino nuevo es el del fin (A4-N1)");
+    ok(!viaje_cola_ultima_es_fin_de("Playa", "Monte"),
+       "y con otro destino nuevo, ese fin no es suyo");
 
     /* Fin SIN destino (destino vacio al cerrar, muy raro): no se puede
      * verificar y se trata como propio, igual que antes del arreglo. */

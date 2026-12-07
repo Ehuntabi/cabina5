@@ -904,6 +904,20 @@ bool viaje_cola_ultima_es_op_de(const char *op, const char *destino)
     return strlen(destino) == largo && memcmp(p, destino, largo) == 0;
 }
 
+/* A4-N1 (auditoria del 07-dic-2026): el fin y la reconciliacion tienen que
+ * comparar EL MISMO destino. El fin lleva el del cambio si lo hubo (lo arma
+ * viaje_do_finalizar con s_destino_nuevo) y, si no, el nombre con el que se
+ * abrio la salida -- ver el arreglo de p4_api_cuerpo_fin() en view_registro.c.
+ * Antes la reconciliacion preguntaba siempre por salida->nombre: rechazaba el
+ * fin de un viaje renombrado y dejaba pasar, sin poder verificar, el de
+ * cualquier viaje anterior que tampoco llevara 'destino'. */
+bool viaje_cola_ultima_es_fin_de(const char *nombre_salida, const char *destino_nuevo)
+{
+    const char *esperado = (destino_nuevo && destino_nuevo[0])
+                         ? destino_nuevo : nombre_salida;
+    return viaje_cola_ultima_es_op_de("fin", esperado);
+}
+
 /* Marca en el diario lo que se tira a mano: un descarte NO es una entrega, y
  * queda dicho en el diario para que no se reenvie nunca y se pueda auditar. Se
  * llama con el cuerpo ya leido (ver viaje_cola_descartar_cabeza).

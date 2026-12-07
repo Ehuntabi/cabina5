@@ -154,6 +154,16 @@ bool viaje_cola_tiene_op_pendiente(const char *op);
 bool viaje_cola_ultima_es_op(const char *op);
 bool viaje_cola_ultima_es_op_de(const char *op, const char *destino);
 
+/* ¿El ultimo "fin" es el de ESTA salida? (A4-N1, auditoria del 07-dic-2026).
+ *
+ * El destino del fin lo pone viaje_do_finalizar(): el cambio de destino si lo
+ * hubo, y si no el nombre con el que se abrio la salida. Antes la reconciliacion
+ * comparaba siempre contra salida->nombre, asi que rechazaba el fin de un viaje
+ * RENOMBRADO (destino nuevo) y no podia distinguir el fin de un viaje anterior
+ * en el caso normal. Esta funcion elige el mismo destino que arma el fin, para
+ * que las dos puntas usen exactamente la misma expresion. */
+bool viaje_cola_ultima_es_fin_de(const char *nombre_salida, const char *destino_nuevo);
+
 /* Cuantos apuntes se han tenido que tirar AL ARRANCAR (la cola se reinicio
  * porque los indices no cuadraban o cambio la capacidad). La pantalla lo avisa
  * una vez: los apuntes que el usuario vio guardados ya no estan y hay que

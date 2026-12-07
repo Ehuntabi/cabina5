@@ -952,12 +952,13 @@ int main(void)
         ok(m >= 15 && m <= 25, "sale con ~20 min: manda el blob, no la copia vieja");
     }
 
-    /* ── 12. A2-03: la parada olvidada que cruza el cambio de hora ─────────
+    /* ── 12. A2-03/A4-02: la parada olvidada que cruza el cambio de hora ───
      * La marca de vida queda en la escala vieja (invierno) y el cambio ocurre
      * con la pantalla apagada. Antes el hueco salia 1 h LARGO en primavera
      * (450 min ofrecidos con 390 reales); con el desfase guardado junto a la
-     * marca, la oferta sale exacta. */
-    printf("\n=== 12. Parada olvidada con cambio de hora: hueco exacto (A2-03) ===\n");
+     * marca, la oferta sale exacta. A4-02 (07-dic-2026): ademas de ofrecerlo
+     * bien, lo que se GRABA tiene que durar lo mismo. */
+    printf("\n=== 12. Parada olvidada con cambio de hora: oferta y grabacion (A2-03/A4-02) ===\n");
     mundo_nuevo();
     reloj_set_desde_p4(EPOCH_BASE, CET);      /* la marca se toma en invierno */
     ok(salida_abrir_viaje("Olvido"), "se abre la salida");
@@ -975,6 +976,85 @@ int main(void)
         ok(seg >= 390 * 60 && seg < 391 * 60,
            "el hueco ofrecido es el REAL (~390 min), no 450");
         ok(ep == EPOCH_BASE, "y el momento del apagon es la marca en su escala");
+
+        /* A4-02 (auditoria del 07-dic-2026): lo que se GRABA tiene que durar lo
+         * mismo que ha dicho el cartel. La pantalla abre la parada, le pone la
+         * hora del apagon y la cierra; aqui se imita, con 5 min mas de reloj
+         * entre la oferta y la respuesta. Antes salia 450 min (1 h de mas). */
+        uint32_t id = salida_evento_abrir(EV_PARADA, MOTIVO_DESCANSO, 0);
+        const int idx = indice_de_id(id);
+        ok(id != 0 && idx >= 0, "se abre la parada que se anota a posteriori");
+        if (idx >= 0) ok(salida_evento_set_inicio(idx, ep),
+                         "se le pone la hora del apagon");
+        reloj_set_desde_p4(EPOCH_BASE + 450 * 60 + 5 * 60, CEST);
+        long m = -1;
+        ok(cerrar_evento(id, "parada", &m), "se cierra la parada");
+        ok(m == (long)(seg / 60) + 5,
+           "los minutos grabados son los del cartel + los 5 de contestar");
+    }
+
+    /* ── 12b. A4-02 en otono: la marca se tomo en verano y el cambio la deja
+     * una hora CORTA. Mismo contrato: lo ofrecido y lo grabado, iguales. ──── */
+    printf("\n=== 12b. Lo mismo entrando en horario de invierno (A4-02) ===\n");
+    mundo_nuevo();
+    reloj_set_desde_p4(EPOCH_BASE, CEST);     /* la marca se toma en verano */
+    ok(salida_abrir_viaje("OlvidoOtono"), "se abre la salida");
+    ok(save_salida_vida(EPOCH_BASE, CEST) == ESP_OK,
+       "la tarea de vida deja la marca (con su desfase)");
+    reiniciar_placa();
+    reloj_set_desde_p4(EPOCH_BASE + 450 * 60, CET);
+    {
+        uint32_t seg = 0, ep = 0;
+        ok(salida_olvido_pendiente(&seg, &ep), "hay parada olvidada que ofrecer");
+        ok(seg >= 510 * 60 && seg < 511 * 60,
+           "el hueco ofrecido es el REAL (~510 min), no 450");
+        ok(ep == EPOCH_BASE, "y el momento del apagon es la marca en su escala");
+
+        uint32_t id = salida_evento_abrir(EV_PARADA, MOTIVO_DESCANSO, 0);
+        const int idx = indice_de_id(id);
+        ok(id != 0 && idx >= 0, "se abre la parada");
+        if (idx >= 0) ok(salida_evento_set_inicio(idx, ep),
+                         "se le pone la hora del apagon");
+        reloj_set_desde_p4(EPOCH_BASE + 450 * 60 + 5 * 60, CET);
+        long m = -1;
+        ok(cerrar_evento(id, "parada", &m), "se cierra la parada");
+        ok(m == (long)(seg / 60) + 5,
+           "los minutos grabados son los del cartel + los 5 de contestar");
+    }
+
+    /* ── 12c. A4-02 por el camino de la PERNOCTA, con el inicio pegado a la
+     * medianoche del cambio de primavera: el 23:30 crudo se queda en su dia
+     * (A4-N2) y la duracion se corrige con el desfase de la marca. ───────── */
+    printf("\n=== 12c. Pernocta olvidada en la noche del cambio (A4-02/A4-N2) ===\n");
+    {
+        const uint32_t ini = EPOCH_BASE - 10 * 3600 - 1800;   /* dia D-1, 23:30 */
+        const uint32_t fin = ini + 8 * 3600 + 1800;           /* dia D, 08:00 */
+        mundo_nuevo();
+        reloj_set_desde_p4(ini, CET);
+        ok(salida_abrir_viaje("OlvidoNoche"), "se abre la salida");
+        ok(save_salida_vida(ini, CET) == ESP_OK,
+           "la marca queda a las 23:30, en invierno");
+        reiniciar_placa();
+        reloj_set_desde_p4(fin, CEST);
+
+        uint32_t seg = 0, ep = 0;
+        ok(salida_olvido_pendiente(&seg, &ep), "hay pernocta olvidada que ofrecer");
+        ok(seg >= 450 * 60 && seg < 451 * 60,
+           "el hueco ofrecido es el REAL (~450 min), no 510");
+        ok(ep == ini, "y el momento del apagon sigue siendo las 23:30");
+
+        uint32_t id = salida_evento_abrir(EV_PARADA, MOTIVO_PERNOCTA, 0);
+        const int idx = indice_de_id(id);
+        ok(id != 0 && idx >= 0, "se abre la pernocta");
+        if (idx >= 0) ok(salida_evento_set_inicio(idx, ep),
+                         "se le pone la hora del apagon");
+        const salida_evento_t *ev = idx >= 0 ? salida_evento_en(idx) : NULL;
+        ok(ev && salida_noches(ev->epoch_ini, fin) == 1,
+           "la noche del cambio cuenta 1, no 0 (A4-N2)");
+        long m = -1;
+        ok(cerrar_evento(id, "pernocta", &m), "se cierra la pernocta");
+        ok(m == (long)(seg / 60),
+           "los minutos grabados son los del cartel (450, no 390)");
     }
 
     /* ── 13. El guard de v4.5: no abrir una salida encima de otra ──────────

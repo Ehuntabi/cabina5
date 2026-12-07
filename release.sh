@@ -145,7 +145,43 @@ restaurar_cred() {
         rm -f "$LOCAL_CRED"   # no habia ninguna: que el arbol quede como estaba
     fi
 }
-trap restaurar_cred EXIT INT TERM
+
+# A6-02 (auditoria del 07-dic-2026): el `git checkout -- sdkconfig` de mas abajo
+# descartaba SIN RESPALDO los cambios del usuario. Se respaldan sdkconfig y
+# dependencies.lock (que NO esta versionado) y se restauran al salir pase lo que
+# pase, como ya hace p4/release.sh. El release compila con lo COMMITEADO; lo que
+# el usuario tuviera a medias se le devuelve al terminar.
+SDK_RESPALDO=""
+LOCK_RESPALDO=""
+SDK_HABIA=0
+LOCK_HABIA=0
+restaurar_sdk_lock() {
+    if [ -n "$SDK_RESPALDO" ]; then
+        if [ "$SDK_HABIA" = 1 ]; then cp "$SDK_RESPALDO" sdkconfig 2>/dev/null || true
+        else rm -f sdkconfig; fi
+        rm -f "$SDK_RESPALDO"
+    fi
+    if [ -n "$LOCK_RESPALDO" ]; then
+        if [ "$LOCK_HABIA" = 1 ]; then cp "$LOCK_RESPALDO" dependencies.lock 2>/dev/null || true
+        else rm -f dependencies.lock; fi
+        rm -f "$LOCK_RESPALDO"
+    fi
+}
+restaurar_al_salir() {
+    restaurar_cred
+    restaurar_sdk_lock
+}
+SDK_RESPALDO="$(mktemp)"
+if [ -f sdkconfig ]; then
+    SDK_HABIA=1
+    cp sdkconfig "$SDK_RESPALDO" 2>/dev/null || true
+fi
+LOCK_RESPALDO="$(mktemp)"
+if [ -f dependencies.lock ]; then
+    LOCK_HABIA=1
+    cp dependencies.lock "$LOCK_RESPALDO" 2>/dev/null || true
+fi
+trap restaurar_al_salir EXIT INT TERM
 if [ -f "$LOCAL_CRED" ]; then
     CRED_HABIA=1
     CRED_TMP="$(mktemp)"
@@ -174,6 +210,11 @@ fi
 # desapercibido y sdkconfig NO se restauraba, asi que cualquier churn del build
 # dejaba el arbol "sucio" y el script se negaba a grabar/publicar (auditoria del
 # 16-oct-2026). Dos ordenes separadas: cada una hace lo que puede.
+if ! git diff --quiet -- sdkconfig dependencies.lock 2>/dev/null; then
+    echo "WARN: sdkconfig/dependencies.lock tenian cambios SIN COMMITEAR: este"
+    echo "      release se compila y publica con lo COMMITEADO (tus cambios no"
+    echo "      entran en el .bin) y se restauran al terminar para que no se pierdan."
+fi
 git checkout -- sdkconfig 2>/dev/null || true
 git checkout -- dependencies.lock 2>/dev/null || true
 

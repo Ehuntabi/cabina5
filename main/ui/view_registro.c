@@ -3146,8 +3146,16 @@ static void viaje_do_finalizar(void *ud)
      * faltaran apuntes. Sin el campo, la P4 lo marca "SIN VERIFICAR". */
     uint32_t n_ev = 0;
     uint32_t eventos_fin = trip_eventos_get_ok(&n_ev) ? n_ev + 1 : 0;
+    /* A4-N1 (auditoria del 07-dic-2026): el fin lleva SIEMPRE el destino con el
+     * que lo va a comparar la reconciliacion del arranque: el cambio de destino
+     * si lo hay y, si no, el nombre con el que se abrio la salida. Antes solo
+     * viajaba el renombrado, asi que la reconciliacion no podia frenar el fin de
+     * un viaje anterior normal y rechazaba el de un viaje renombrado. */
+    const char *destino_fin = s_destino_nuevo;
+    const salida_vista_t *sv = salida_get();
+    if (!destino_fin[0] && sv) destino_fin = sv->nombre;
     p4_api_cuerpo_fin(cuerpo, sizeof(cuerpo), next_trip_seq(), eventos_fin,
-                      s_destino_nuevo, s_viaje_km_llegada);
+                      destino_fin, s_viaje_km_llegada);
 
     viaje_cola_error_t motivo;
     if (!viaje_cola_push(cuerpo, &motivo)) {
@@ -5042,8 +5050,14 @@ static void puntual_do_terminar(void *ud)
      * viaje normal ya lo arreglo (ver viaje_do_finalizar). */
     uint32_t n_ev = 0;
     uint32_t eventos_fin = trip_eventos_get_ok(&n_ev) ? n_ev + 1 : 0;
+    /* A4-N1: mismo criterio que en viaje_do_finalizar(), tambien para la salida
+     * puntual: el fin lleva siempre el destino con el que lo comparara la
+     * reconciliacion (el cambio si lo hay; si no, el nombre de la salida). */
+    const char *destino_fin = s_destino_nuevo;
+    const salida_vista_t *sv = salida_get();
+    if (!destino_fin[0] && sv) destino_fin = sv->nombre;
     p4_api_cuerpo_fin(cuerpo, sizeof(cuerpo), next_trip_seq(), eventos_fin,
-                      s_destino_nuevo, 0);
+                      destino_fin, 0);
 
     viaje_cola_error_t motivo;
     if (!viaje_cola_push(cuerpo, &motivo)) {

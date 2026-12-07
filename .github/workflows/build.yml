@@ -53,6 +53,17 @@ jobs:
           target: esp32s3
           path: '.'
 
+      # A4-03 (auditoria del 07-dic-2026): estas dos miran el BUILD (el .bin y
+      # los .obj de main/), asi que van aqui, detras de compilar, y no en el job
+      # "contrato", que no tiene build. auditar.sh trata como FALLO no tenerlo
+      # en CI, y fuentes_compiladas.sh sin build no comprueba nada. Son las
+      # mismas ordenes que lanza scripts/verificar_todo.sh.
+      - name: Las reglas de la cabina (auditar.sh)
+        run: bash test/auditar.sh
+
+      - name: Todos los .c de main/ entran en el binario (fuentes_compiladas)
+        run: bash test/fuentes_compiladas.sh
+
   # El contrato con la P4 (auditoria de comunicacion del 13-oct-2026): los jobs
   # de p4 ya miran esta repo, pero si el push toca SOLO cabina5 no se disparan
   # -- y este es el repo que puede romper el protocolo sin que nadie se entere
@@ -193,6 +204,16 @@ jobs:
       - name: La simulacion del viaje completo (sim_viaje)
         run: bash cabina5/test/sim_viaje.sh
 
+      # A4-03 (auditoria del 07-dic-2026): estas dos no necesitan build ni
+      # placa (gcc + python3), y hasta hoy solo se corrian a mano o en la
+      # bateria: un push que rompiera los glifos o el saneado del JSON no lo
+      # veia nadie. Se lanzan como en scripts/verificar_todo.sh.
+      - name: Los textos de la UI se pueden pintar (glifos)
+        run: cd cabina5 && bash test/glifos.sh
+
+      - name: La entrada hostil no cuela nada (entrada_hostil)
+        run: cd cabina5 && bash test/entrada_hostil.sh
+
       - name: El contrato del canal de viaje, contra la P4
         run: bash p4/test/protocolo_cabina.sh p4 cabina5
 
@@ -207,6 +228,12 @@ jobs:
       # con la comprobacion del .bin metida en el "else" de "la Release ya
       # existe" (una Release sin asset acababa en "PUBLICADO" y exit 0). Que se
       # caiga aqui es barato; que se caiga con la placa delante, no.
+      #
+      # A6-02 (auditoria del 07-dic-2026): el guard de sdkconfig ya NO se
+      # conforma con encontrar la cadena del `git checkout` (seguia ahi aunque
+      # el respaldo y el trap hubieran desaparecido): exige SDK_RESPALDO y
+      # restaurar_sdk_lock, que es lo que de verdad protege los cambios del
+      # usuario al publicar y al grabar.
       - name: El CI no publica, y release.sh no publica la clave de broma
         run: |
           for repo in cabina5; do
@@ -227,11 +254,11 @@ jobs:
             for frase in 'git describe --tags --exact-match' 'git ls-remote origin' \
                          'gh release download' 'sha256sum' 'chip_id' 'write_flash' \
                          'xtensa-esp32s3-elf-gcc' 'components' 'partitions.csv' \
-                         'git checkout -- sdkconfig'; do
+                         'SDK_RESPALDO' 'restaurar_sdk_lock'; do
               grep -qF -- "$frase" "$g" || { echo "$g: le falta '$frase'"; fallo=1; }
             done
             for frase in 'wifi_credentials.h' 'sha256sum' 'gh release upload' \
-                         'grep -qxF "$ASSET"' 'git checkout -- sdkconfig'; do
+                         'grep -qxF "$ASSET"' 'SDK_RESPALDO' 'restaurar_sdk_lock'; do
               grep -qF -- "$frase" "$r" || { echo "$r: le falta '$frase'"; fallo=1; }
             done
             if grep -qE '^[[:space:]]*idf\.py +-p.*flash' "$g" "$r"; then

@@ -327,20 +327,26 @@ int salida_delta_epoch(uint32_t epoch_ini)
 
 uint32_t salida_noches(uint32_t epoch_ini, uint32_t epoch_fin)
 {
-    /* Si ha cambiado el horario mientras el tramo estaba abierto, el inicio
-     * quedo en la escala vieja: se corrige AQUI, en el calculo, sin tocar la
-     * hora de pared que se enseña (ver reloj_delta_horario). */
+    /* EL DIA DE CALENDARIO NO SE CORRIGE (A4-N2, auditoria del 07-dic-2026): la
+     * hora de pared con la que empezo el tramo es la del epoch crudo, y el dia
+     * de inicio tiene que salir de ahi. Aplicarle el salto de horario a la
+     * division por 86400 movia el dia: una pernocta que empieza a las 23:30 de
+     * la noche del cambio de primavera pasaba a las 00:30 del dia siguiente y
+     * contaba 0 noches (el P4 cobraba 1). El salto se usa SOLO para comprobar
+     * que la duracion tiene sentido, como antes. */
+    uint32_t dia_ini = epoch_ini;
+    uint32_t ini_corr = epoch_ini;
     int d = salida_delta_epoch(epoch_ini);
-    if (d) epoch_ini = (uint32_t)((int32_t)epoch_ini + d);
-    if (epoch_fin <= epoch_ini) return 0;
+    if (d) ini_corr = (uint32_t)((int32_t)epoch_ini + d);
+    if (epoch_fin <= ini_corr) return 0;
     /* Cambios de dia de calendario, no periodos de 24 h: llegas el viernes por
      * la tarde y te vas el sabado por la manana y eso es UNA noche. Los epoch
      * ya vienen desplazados a hora local, asi que el dia es una division. */
-    uint32_t n = (epoch_fin / 86400) - (epoch_ini / 86400);
+    uint32_t n = (epoch_fin / 86400) - (dia_ini / 86400);
     if (n > SALIDA_NOCHES_MAX) {
         ESP_LOGW("salida", "noches fuera de lo creible (%lu): el reloj ha dado un "
                            "salto entre %lu y %lu. Se mandan %d",
-                 (unsigned long)n, (unsigned long)epoch_ini,
+                 (unsigned long)n, (unsigned long)dia_ini,
                  (unsigned long)epoch_fin, SALIDA_NOCHES_MAX);
         n = SALIDA_NOCHES_MAX;
     }
@@ -637,6 +643,19 @@ const salida_evento_t *salida_evento_primero(void)
 bool salida_evento_set_inicio(int idx, uint32_t epoch_local)
 {
     if (idx < 0 || idx >= s_st.n_eventos) return false;
+    /* A4-02 (auditoria del 07-dic-2026): esta funcion existe para la parada que
+     * se anota a posteriori, y el epoch que llega (la marca de vida) esta en la
+     * escala de ANTES del cambio de hora. El evento se abrio ahora, asi que su
+     * s_off_ev[] es el desfase ACTUAL y salida_delta_epoch() devolveria 0: la
+     * duracion salia 1 h larga en primavera y 1 h corta en otono, justo al
+     * reves de lo que habia dicho el cartel. Se hereda el desfase con el que se
+     * tomo la marca; la hora de pared no se toca (hora_corta() ya aplica el
+     * delta, y las noches se cuentan con el inicio crudo, ver A4-N2). */
+    if (s_vida_previa != 0 && epoch_local == s_vida_previa &&
+        s_vida_previa_off != RELOJ_OFF_DESCONOCIDO) {
+        s_off_ev[idx] = s_vida_previa_off;
+        offs_guardar();
+    }
     s_st.eventos[idx].epoch_ini = epoch_local;
     guardar();
     refrescar_vista();
@@ -681,6 +700,12 @@ bool salida_olvido_pendiente(uint32_t *segundos_out, uint32_t *epoch_apagado_out
     if (hueco < SALIDA_OLVIDO_MIN_S)   return false;
 
     if (segundos_out)      *segundos_out      = hueco;
+    /* SE DEVUELVE LA MARCA CRUDA, NO LA CORREGIDA (A4-02, auditoria del
+     * 07-dic-2026). Es la hora de pared a la que se fue la luz y es la que
+     * enseña el cartel y con la que se cuentan las noches; el desfase con el que
+     * se tomo viaja aparte y lo apunta salida_evento_set_inicio() al abrir el
+     * tramo, que es donde se corrige la duracion. Si se devolviera la marca ya
+     * desplazada, una pernocta que empieza a las 23:30 contaria 0 noches. */
     if (epoch_apagado_out) *epoch_apagado_out = s_vida_previa;
     return true;
 }

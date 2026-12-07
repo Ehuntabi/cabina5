@@ -20,6 +20,11 @@
 # udp_tx.c de la P4 el trozo que parte los contadores, de data_model.c de la
 # cabina el que los recompone, y se les pasan valores.
 #
+# Desde A4-01 (auditoria del 07-dic-2026) tambien se compila main/data_model.c
+# TAL CUAL para llamar de verdad a data_model_update_from_msg() con una trama
+# v5: el fallo era su guarda de version, que no se veia probando solo el trozo
+# que recompone los contadores.
+#
 # Uso: bash test/viaje_contadores.sh [ruta del repo p4]
 set -euo pipefail
 
@@ -139,7 +144,9 @@ print(f"P4   : {len(encode.splitlines())} lineas de udp_tx.c")
 print(f"cabina: {len(decode.splitlines())} lineas de data_model.c")
 PYEXT
 
-gcc -std=gnu17 -Wall -Wextra -I "$AQUI/../main/net" -o "$TMP/t" "$TMP/t.c"
+gcc -std=gnu17 -Wall -Wextra \
+    -I "$AQUI/dobles" -I "$AQUI/../main" -I "$AQUI/../main/net" \
+    -o "$TMP/t" "$TMP/t.c" "$AQUI/../main/data_model.c"
 "$TMP/t"
 
 # ── 2. El cuentakilometros del cuadro en el cuerpo del INICIO ───────────────
@@ -331,8 +338,10 @@ comprueba_fin "Tarifa"  123789 si si si
 # recepcion (el camino de un arranque sin hora).
 comprueba_fin "Tarifa"  123789 si si no
 
-# Y que quepa: destino de 20 + 6 cifras es el peor caso del cierre.
-largo=$("$TMP/fin" "Un destino largo ya" 999999 | tr -d '\n' | wc -c)
+# Y que quepa: destino de 20 + 6 cifras + sello es el peor caso del cierre. El
+# destino viaja SIEMPRE desde A4-N1 (si no se renombro, el nombre de la salida),
+# y el sello tambien va cuando hay hora: los dos tienen que caber.
+largo=$(RELOJ_TS=1795000000 "$TMP/fin" "Un destino largo ya" 999999 | tr -d '\n' | wc -c)
 if [ "$largo" -lt 160 ]; then
     echo "ok     el fin mas largo mide $largo < 160 (cabe en el buffer del cierre)"
 else

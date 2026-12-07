@@ -11,6 +11,17 @@
 #include <stdint.h>
 
 #include "mini_proto.h"
+#include "data_model.h"
+
+/* Reloj de la placa para compilar main/data_model.c de verdad (A4-01). Solo lo
+ * usa para sellar last_update_ms; que avance un segundo por llamada mantiene el
+ * dato fresco entre data_model_update_from_msg() y data_model_get(). */
+static int64_t s_reloj_us;
+int64_t esp_timer_get_time(void)
+{
+    s_reloj_us += 1000000;
+    return s_reloj_us;
+}
 
 /* El trozo de data_model.h que necesitamos: lo que la cabina guarda. */
 typedef struct {
@@ -126,6 +137,46 @@ static void caso_version_vieja(void)
     }
 }
 
+/* A4-01 (auditoria del 07-dic-2026): el caso de arriba prueba la rama de
+ * contadores, pero no la GUARDA de data_model_update_from_msg(), que es donde
+ * estaba el fallo: exigia version exacta 6 y tiraba ENTERA la trama v5 que
+ * udp_rx acepta. Aqui se llama a la funcion REAL (main/data_model.c se compila
+ * tal cual en viaje_contadores.sh) con una trama v5 que trae datos validos y
+ * contadores con valores: tiene que aceptarla (has_data=1) y dejar los
+ * contadores en 0xFFFF porque la P4 vieja los manda a cero en el relleno. */
+static void caso_v5_real(void)
+{
+    mini_msg_t m;
+    memset(&m, 0, sizeof m);
+    m.version = MINI_PROTO_VERSION_MIN_ACEPTADA;
+    m.shunt_soc_deci      = 782;
+    m.shunt_voltage_centi = 1342;
+    m.shunt_current_milli = -5000;
+    /* Valores "de verdad" en los bytes que una P4 v5 no rellena: si alguien
+     * quitara la rama del centinela, se colarian como si fueran del viaje. */
+    m.viaje_km_hi  = 0x12;
+    m.viaje_km_lo  = 0x34;
+    m.viaje_min_hi = 0x56;
+    m.viaje_min_lo = 0x78;
+
+    data_model_update_from_msg(&m);
+
+    mini_data_t d;
+    data_model_get(&d);
+    pruebas++;
+    if (!d.has_data ||
+        d.viaje_km_decimas != MINI_NO_DATA_U16 ||
+        d.viaje_minutos != MINI_NO_DATA_U16) {
+        printf("FALLO  %-46s has_data=%d, %u dec / %u min (esperado 1 y 0xFFFF)\n",
+               "trama v5 REAL: data_model la acepta y no se cree los contadores",
+               (int)d.has_data, d.viaje_km_decimas, d.viaje_minutos);
+        fallos++;
+    } else {
+        printf("ok     %-46s has_data=1, contadores 0xFFFF\n",
+               "trama v5 REAL: data_model la acepta y no se cree los contadores");
+    }
+}
+
 int main(void)
 {
     /* Km: decimas, con redondeo al alza en el medio. */
@@ -172,6 +223,9 @@ int main(void)
 
     /* H-26: la trama v5 (P4 de firmware anterior) NO da contadores validos. */
     caso_version_vieja();
+
+    /* A4-01: y la trama v5 tampoco puede tirarse entera en data_model. */
+    caso_v5_real();
 
     /* Y el orden de los bytes, con los valores que se cruzan si se cambia. */
     caso_bytes("1200,0 km",     1200.0, 0);

@@ -113,10 +113,32 @@ for a in "$@"; do
 done
 
 # Ficheros temporales (el asset publicado, la salida de esptool): se borran al
-# salir pase lo que pase.
+# salir pase lo que pase. Tambien se restauran, si se llego a respaldar,
+# sdkconfig y dependencies.lock (A6-02, auditoria del 07-dic-2026): `git
+# checkout -- sdkconfig` descartaba SIN RESPALDO los cambios del usuario.
 TMP=""
 LOG_CHIP=""
-trap 'rm -rf "${TMP:-}" "${LOG_CHIP:-}"' EXIT
+SDK_RESPALDO=""
+LOCK_RESPALDO=""
+SDK_HABIA=0
+LOCK_HABIA=0
+restaurar_sdk_lock() {
+    if [ -n "$SDK_RESPALDO" ]; then
+        if [ "$SDK_HABIA" = 1 ]; then cp "$SDK_RESPALDO" sdkconfig 2>/dev/null || true
+        else rm -f sdkconfig; fi
+        rm -f "$SDK_RESPALDO"
+    fi
+    if [ -n "$LOCK_RESPALDO" ]; then
+        if [ "$LOCK_HABIA" = 1 ]; then cp "$LOCK_RESPALDO" dependencies.lock 2>/dev/null || true
+        else rm -f dependencies.lock; fi
+        rm -f "$LOCK_RESPALDO"
+    fi
+}
+limpiar_y_restaurar() {
+    rm -rf "${TMP:-}" "${LOG_CHIP:-}"
+    restaurar_sdk_lock
+}
+trap limpiar_y_restaurar EXIT INT TERM
 
 # La version que lleva DENTRO un .bin de ESP-IDF: es el campo `version` del
 # app_desc, en el offset 0x20+16 de la imagen. Es lo que ata un fichero al tag
@@ -184,6 +206,25 @@ cd "$REPO"
 # desapercibido y sdkconfig NO se restauraba, asi que cualquier churn del build
 # dejaba el arbol "sucio" y el script se negaba a grabar/publicar (auditoria del
 # 16-oct-2026). Dos ordenes separadas: cada una hace lo que puede.
+#
+# A6-02 (auditoria del 07-dic-2026): se respaldan los dos ANTES del checkout y se
+# restauran al salir (trap de arriba). Si el usuario tenia cambios, se AVISA: lo
+# que se graba es lo COMMITEADO y lo suyo se le devuelve al terminar.
+SDK_RESPALDO="$(mktemp)"
+if [ -f sdkconfig ]; then
+    SDK_HABIA=1
+    cp sdkconfig "$SDK_RESPALDO" 2>/dev/null || true
+fi
+LOCK_RESPALDO="$(mktemp)"
+if [ -f dependencies.lock ]; then
+    LOCK_HABIA=1
+    cp dependencies.lock "$LOCK_RESPALDO" 2>/dev/null || true
+fi
+if ! git diff --quiet -- sdkconfig dependencies.lock 2>/dev/null; then
+    echo "WARN: sdkconfig/dependencies.lock tenian cambios SIN COMMITEAR: este"
+    echo "      grabado compila con lo COMMITEADO (tus cambios no entran) y se"
+    echo "      restauran al terminar para que no se pierdan."
+fi
 git checkout -- sdkconfig 2>/dev/null || true
 git checkout -- dependencies.lock 2>/dev/null || true
 SUCIO="$(git status --porcelain | grep -v 'dependencies.lock' || true)"
