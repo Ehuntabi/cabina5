@@ -47,6 +47,14 @@ static const char *TAG = "udp_nav";
 
 static uint32_t s_malos;   /* descartes (solo lo toca la tarea) */
 
+/* Diagnostico de la recepcion (08-dic-2026). Hasta esta version una trama
+ * buena no decia nada: si la brujula no aprendia, no habia forma de saber si es
+ * que el 4244 no llegaba o si llegaba y el problema era otro. Se avisa UNA vez
+ * al arrancar y cada vez que cambia 'has', que es lo que interesa en el banco y
+ * en la furgo. */
+static bool    s_visto;
+static uint8_t s_has_antes;
+
 /* Fallos al abrir el socket: se reintenta cada 5 s, pero un puerto ocupado
  * para siempre llenaria el log. Se avisa uno de cada 12 (un minuto). */
 #define NAV_AVISO_ARRANQUE_CADA 12
@@ -162,6 +170,18 @@ static void nav_task(void *arg)
                          (unsigned long)s_malos);
             }
             continue;
+        }
+
+        if (!s_visto) {
+            s_visto = true;
+            s_has_antes = nav.has;
+            ESP_LOGI(TAG, "primera trama de navegacion (has=%u, %.1f km/h)",
+                     (unsigned)nav.has, (double)nav.vel_centi / 100.0);
+        } else if (nav.has != s_has_antes) {
+            s_has_antes = nav.has;
+            ESP_LOGI(TAG, "navegacion: has=%u (rumbo %.1f, %.1f km/h)",
+                     (unsigned)nav.has, (double)nav.curso_centi / 100.0,
+                     (double)nav.vel_centi / 100.0);
         }
 
         data_model_update_nav(&nav);
