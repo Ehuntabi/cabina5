@@ -27,6 +27,12 @@ void compass_init(void);
  * aprende/corrige el offset. Pensada para la tarea de LVGL. */
 void compass_procesar(float rumbo_bruto, uint8_t cal);
 
+/* Olvida el offset aprendido, en RAM y en la NVS: la proxima vez se aprende
+ * de cero circulando. Lo llama el boton "Calibrar brujula", que borra la
+ * calibracion del chip y con ella el rumbo bruto del que salio el offset.
+ * Devuelve false si la NVS no dejo borrarlo (el de RAM se olvida igual). */
+bool compass_olvidar(void);
+
 /* Rumbo corregido (0..360). Sin offset valido devuelve el bruto. */
 float compass_aplicar(float rumbo_bruto);
 

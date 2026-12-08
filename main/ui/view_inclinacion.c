@@ -374,7 +374,12 @@ static void calib_btn_cb(lv_event_t *e)
  * gires de verdad. El trabajo (borrar el perfil de la NVS y reiniciar el chip)
  * lo hace tilt.c en su propia tarea; aqui solo se pide y se cuenta el
  * resultado. El barrido de 200 ms de refresh_cb es el que, al final, canta
- * "Brujula calibrada" cuando vuelve a haber perfil guardado. */
+ * "Brujula calibrada" cuando vuelve a haber perfil guardado.
+ *
+ * DESDE EL 08-DIC-2026 TAMBIEN OLVIDA EL OFFSET DEL GPS. El rumbo con el que
+ * se aprendio salio del perfil que ahora se borra: al calibrar de nuevo el
+ * chip puede dar otro rumbo bruto, y el offset viejo ya no le corresponde. Se
+ * olvida solo si el reinicio ha ido bien, y se vuelve a aprender circulando. */
 static void calib_brujula_hecho(void *ud)
 {
     (void)ud;
@@ -382,6 +387,7 @@ static void calib_brujula_hecho(void *ud)
         status_final("No he podido reiniciarla");
         return;
     }
+    (void)compass_olvidar();   /* el aviso de la NVS lo da compass.c */
     s_esperando_brujula = true;
     /* Sin cuenta atras: este mensaje tiene que seguir a la vista mientras se
      * gira la pantalla. Lo sustituye el mensaje final cuando acabe. */
@@ -393,7 +399,7 @@ static void calib_brujula_cb(lv_event_t *e)
 {
     (void)e;
     confirm_screen_open("Calibrar la brujula?",
-                        "Se borra la guardada. Gira la pantalla.",
+                        "Se borran calibracion y desvio. Gira la pantalla.",
                         UI_COLOR_YELLOW_HEX, "Si, calibrar", "Cancelar",
                         calib_brujula_hecho, NULL);
 }

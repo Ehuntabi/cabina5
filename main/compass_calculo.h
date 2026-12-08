@@ -78,6 +78,13 @@ bool compass_calculo_paso(compass_calculo_t *c, float rumbo_bruto, float curso,
                           float vel_kmh, bool nav_ok, bool cal_ok,
                           int64_t ahora_ms, bool *cambio);
 
+/* Olvida el offset aprendido: vuelve a "sin offset valido" y a cero, como
+ * recien grabada. Lo usa el boton "Calibrar brujula", porque al borrar la
+ * calibracion del BNO055 el rumbo bruto puede cambiar y un offset aprendido
+ * con el perfil viejo ya no valdria. Despues se vuelve a aprender circulando,
+ * igual que la primera vez. */
+void compass_calculo_olvidar(compass_calculo_t *c);
+
 /* Rumbo corregido: wrap360(rumbo + offset) si hay offset valido; si no, el
  * rumbo tal cual. */
 float compass_calculo_aplicar(const compass_calculo_t *c, float rumbo_bruto);

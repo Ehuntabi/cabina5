@@ -133,6 +133,37 @@ void compass_procesar(float rumbo_bruto, uint8_t cal)
              (float)s_cal.offset_centi / 100.0f);
 }
 
+bool compass_olvidar(void)
+{
+    /* Primero la RAM: aunque la NVS falle, la correccion deja de aplicarse en
+     * el acto y se vuelve a aprender. El orden importa poco, pero si se
+     * borrara solo la NVS y no la RAM, el offset seguiria puesto hasta
+     * reiniciar y el boton pareceria no hacer nada. */
+    compass_calculo_olvidar(&s_cal);
+
+    nvs_handle_t h;
+    esp_err_t e = nvs_open(COMPASS_NVS_NS, NVS_READWRITE, &h);
+    if (e == ESP_OK) {
+        e = nvs_erase_key(h, COMPASS_NVS_KEY);
+        /* Que no este guardado no es un fallo: es que ya no habia nada. */
+        if (e == ESP_ERR_NVS_NOT_FOUND) e = ESP_OK;
+        if (e == ESP_OK) e = nvs_commit(h);
+        nvs_close(h);
+    }
+
+    s_guardado_centi = 0;
+    s_hay_guardado   = false;
+    s_guardado_ms    = esp_timer_get_time() / 1000;
+
+    if (e != ESP_OK) {
+        ESP_LOGW(TAG, "offset olvidado en RAM, pero la NVS no dejo borrarlo (%s)",
+                 esp_err_to_name(e));
+        return false;
+    }
+    ESP_LOGI(TAG, "offset de brujula olvidado: se aprendera de nuevo circulando");
+    return true;
+}
+
 float compass_aplicar(float rumbo_bruto)
 {
     return compass_calculo_aplicar(&s_cal, rumbo_bruto);

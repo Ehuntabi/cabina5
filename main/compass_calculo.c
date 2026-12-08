@@ -35,6 +35,19 @@ void compass_calculo_init(compass_calculo_t *c, int16_t offset_inicial,
     c->ultimo_ms    = 0;
 }
 
+void compass_calculo_olvidar(compass_calculo_t *c)
+{
+    if (!c) return;
+    /* Se deja como recien grabada: sin offset, a cero y sin candidatos a
+     * medias. 'ultimo_ms' tambien a cero, para que la primera correccion fina
+     * no se frene por el intervalo del offset olvidado. */
+    c->valido       = false;
+    c->offset_centi = 0;
+    c->candidatos   = 0;
+    c->candidato    = 0.0f;
+    c->ultimo_ms    = 0;
+}
+
 bool compass_calculo_paso(compass_calculo_t *c, float rumbo_bruto, float curso,
                           float vel_kmh, bool nav_ok, bool cal_ok,
                           int64_t ahora_ms, bool *cambio)

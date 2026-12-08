@@ -6,7 +6,9 @@
  *   - que la calibracion del BNO055 no este hecha (no debe);
  *   - que hagan falta 3 muestras consecutivas y que un valor raro las reinicie;
  *   - que no se actualice mas de una vez por segundo ni de un salto brusco;
- *   - que el paso por 0/360 (350 y 10 se llevan 20) no enloquezca.
+ *   - que el paso por 0/360 (350 y 10 se llevan 20) no enloquezca;
+ *   - que olvidarlo (boton "Calibrar brujula") lo deje como recien grabada y
+ *     se pueda volver a aprender con otro valor.
  *
  * Uso: bash test/test_compass.sh   (o test/run.sh, que lo incluye)
  */
@@ -227,6 +229,38 @@ static void test_wrap(void)
           "offset -35 sobre 10 da 335");
 }
 
+/* ── 7. Olvidar el offset (boton "Calibrar brujula") ────────────────────── */
+static void test_olvidar(void)
+{
+    printf("  olvidar el offset\n");
+    compass_calculo_t c;
+    compass_calculo_init(&c, -1250, true);
+    aprox(compass_calculo_aplicar(&c, 100.0f), 87.5f, 0.01f,
+          "con offset -12,5 se aplica");
+
+    compass_calculo_olvidar(&c);
+    ok(!c.valido, "tras olvidar no hay offset valido");
+    ok(c.offset_centi == 0, "tras olvidar el offset es cero");
+    ok(c.candidatos == 0, "tras olvidar no quedan candidatos");
+    ok(c.ultimo_ms == 0, "tras olvidar no queda la marca de tiempo");
+    aprox(compass_calculo_aplicar(&c, 100.0f), 100.0f, 0.01f,
+          "tras olvidar, aplicar devuelve el bruto");
+
+    /* Y se vuelve a aprender de cero, con otro valor: no se queda el viejo. */
+    for (int i = 0; i < 3; i++)
+        (void)paso(&c, 100.0f, 130.0f, 60.0f, true, true, i * 200, NULL);
+    ok(c.valido, "se vuelve a aprender tras olvidar");
+    aprox((float)c.offset_centi / 100.0f, 30.0f, 0.01f, "nuevo offset = +30");
+    aprox(compass_calculo_aplicar(&c, 100.0f), 130.0f, 0.01f,
+          "aplicar(100) = 130");
+
+    /* Olvidar sin haber aprendido nada, y con puntero nulo: no revienta. */
+    compass_calculo_olvidar(&c);
+    compass_calculo_olvidar(&c);
+    ok(!c.valido && c.offset_centi == 0, "olvidar dos veces tampoco");
+    compass_calculo_olvidar(NULL);
+}
+
 int main(void)
 {
     printf("test_compass: offset de brujula con rumbo GPS\n");
@@ -236,6 +270,7 @@ int main(void)
     test_outlier();
     test_actualizacion_lenta();
     test_wrap();
+    test_olvidar();
 
     if (fallos) {
         printf("test_compass: %d FALLOS\n", fallos);
