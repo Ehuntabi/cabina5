@@ -68,6 +68,7 @@
 #include "estilos.h"
 #include "esp_log.h"   /* DIAGNOSTICO: el volcado del arbol */
 #include "../tilt.h"
+#include "../compass.h"   /* offset de brujula aprendido con el rumbo GPS */
 #include "confirm_screen.h"   /* el cartel "Calibrar la brujula?" */
 #include <stdio.h>
 #include <math.h>
@@ -463,9 +464,16 @@ static void refresh_cb(lv_timer_t *t)
             uint8_t cal = 0, m = 0, a = 0, g = 0, sy = 0;
             bool h_ok = tilt_get_heading(&hd, &cal);
             bool c_ok = tilt_cal_get(&m, &a, &g, &sy);
-            ESP_LOGI("diag", "nivel: pitch=%+.2f roll=%+.2f | rumbo=%.1f (%d, "
-                             "cal=%u) | calib m=%u a=%u g=%u s=%u (%d)",
-                     pitch, roll, hd, (int)h_ok, (unsigned)cal,
+            /* El bruto sigue en el log (es el que lee el sensor); al lado, el
+             * corregido y el offset que se esta aplicando, para poder seguir
+             * lo que aprende sin mirar la NVS. */
+            float hd_corr = compass_aplicar(hd);
+            ESP_LOGI("diag", "nivel: pitch=%+.2f roll=%+.2f | rumbo=%.1f "
+                             "corr=%.1f off=%+.2f (%d, cal=%u) | calib m=%u "
+                             "a=%u g=%u s=%u (%d)",
+                     pitch, roll, hd, hd_corr,
+                     (float)compass_offset_centi() / 100.0f,
+                     (int)h_ok, (unsigned)cal,
                      (unsigned)m, (unsigned)a, (unsigned)g, (unsigned)sy, (int)c_ok);
         }
     }
@@ -530,9 +538,15 @@ static void refresh_cb(lv_timer_t *t)
         float rumbo = 0.0f;
         uint8_t cal = 0;
         if (tilt_get_heading(&rumbo, &cal)) {
+            /* Aprende/corrige el offset con el rumbo GPS de la P4 y pinta el
+             * corregido. La calibracion INTERNA del BNO055 no se toca: esto es
+             * un offset de montaje que se suma despues (ver compass.h). */
+            compass_procesar(rumbo, cal);
+            const float rumbo_corr = compass_aplicar(rumbo);
+
             lv_obj_clear_flag(s_brujula, LV_OBJ_FLAG_HIDDEN);
             if (s_cal_brujula_btn) lv_obj_clear_flag(s_cal_brujula_btn, LV_OBJ_FLAG_HIDDEN);
-            int r = (int)(rumbo + 0.5f) % 360;
+            int r = (int)(rumbo_corr + 0.5f) % 360;
             if (r != s_rumbo_pintado) {
                 s_rumbo_pintado = r;
                 /* LVGL gira en decimas de grado: 3600 = vuelta completa. */
@@ -540,7 +554,7 @@ static void refresh_cb(lv_timer_t *t)
                 s_rumbo_deg = r;
                 if (s_rosa) lv_obj_invalidate(s_rosa);
                 char txt[16];
-                snprintf(txt, sizeof txt, "%d\xC2\xB0 %s", r, cardinal_de(rumbo));
+                snprintf(txt, sizeof txt, "%d\xC2\xB0 %s", r, cardinal_de(rumbo_corr));
                 lv_label_set_text(s_rumbo, txt);
             }
             /* ¿ESTA CALIBRADA? (22-nov-2026) La señal buena es TENER PERFIL

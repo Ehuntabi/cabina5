@@ -108,6 +108,25 @@ typedef struct {
      * CADUCA con el enlace: si la P4 deja de hablar, el ultimo valor se queda
      * congelado, asi que hay que mirarlo solo con last_update_ms fresco. */
     uint8_t  alarmas;
+
+    /* ── NAVEGACION GPS (07-dic-2026) ─────────────────────────────────────
+     * Lo que manda la P4 por el canal aparte del puerto 4244 (mini_nav_t):
+     * posicion, rumbo verdadero (COG) y velocidad. NO viaja en mini_msg para
+     * no cambiar el protocolo de telemetria de 4242.
+     *
+     * Sirve para corregir el offset de la brujula: con el vehiculo en marcha,
+     * la diferencia entre el rumbo del GPS y el del BNO055 es el error de
+     * instalacion del sensor. `nav_has` es lo que dice la P4 (fix + rumbo
+     * validos); sin el no se toca nada.
+     *
+     * Se guarda como double/float ya convertido (grados, km/h) para que quien
+     * lo use no tenga que acordarse de las unidades del cable. */
+    bool     nav_has;
+    double   nav_lat, nav_lon;     /* grados (de lat/lon_e7) */
+    float    nav_curso_deg;        /* rumbo verdadero 0..360 */
+    float    nav_vel_kmh;          /* velocidad en km/h */
+    uint32_t nav_epoch;            /* hora local de la P4, 0 = sin hora */
+    uint32_t nav_last_ms;          /* cuando llego el ultimo mini_nav (para caducarlo) */
 } mini_data_t;
 
 void data_model_init(void);
@@ -115,6 +134,12 @@ void data_model_init(void);
 /* Llamado desde rx_task (net/udp_rx.c) cuando llega un mini_msg_t válido. */
 struct mini_msg;  /* forward declare para evitar incluir mini_proto.h aquí */
 void data_model_update_from_msg(const struct mini_msg *msg);
+
+/* Llamado desde udp_nav.c cuando llega un mini_nav_t válido (puerto 4244).
+ * Solo toca los campos nav_* del snapshot, con el mismo cerrojo que el de
+ * arriba: el CANAL DE NAVEGACION ES OTRA TAREA. */
+struct mini_nav;  /* forward declare, igual que mini_msg */
+void data_model_update_nav(const struct mini_nav *nav);
 
 /* Copia protegida por lock para que la UI (u otro consumidor) lea un
  * snapshot consistente sin carrera con rx_task. */

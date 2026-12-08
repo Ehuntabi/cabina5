@@ -12,9 +12,10 @@ void data_model_init(void) {
     memset(&s_data, 0, sizeof(s_data));
     portEXIT_CRITICAL(&s_data_mux);
 
-    /* Sin datos demo: arrancamos con has_data=false (todo lo puso el memset)
-     * -> la UI muestra "--" en todas las cards hasta que llegue el primer
-     * mini_msg real por UDP desde la P4. */
+    /* Sin datos demo: arrancamos con has_data=false (todo lo puso el memset,
+     * incluidos los nav_* del canal de navegacion) -> la UI muestra "--" en
+     * todas las cards hasta que llegue el primer mini_msg real por UDP desde
+     * la P4. */
 }
 
 /* Con el modo captura activo (capture_carousel.c) la pantalla tiene que enseñar
@@ -161,7 +162,47 @@ void data_model_update_from_msg(const struct mini_msg *msg)
     tmp.last_update_ms = now;
 
     portENTER_CRITICAL(&s_data_mux);
+    /* La navegacion la escribe OTRA tarea (udp_nav.c, puerto 4244). Si llego un
+     * rumbo nuevo mientras se armaba este snapshot, no se pisa con el viejo:
+     * al ser un struct entero, el swap se llevaria por delante nav_* aunque
+     * aqui no se toquen. */
+    tmp.nav_has       = s_data.nav_has;
+    tmp.nav_lat       = s_data.nav_lat;
+    tmp.nav_lon       = s_data.nav_lon;
+    tmp.nav_curso_deg = s_data.nav_curso_deg;
+    tmp.nav_vel_kmh   = s_data.nav_vel_kmh;
+    tmp.nav_epoch     = s_data.nav_epoch;
+    tmp.nav_last_ms   = s_data.nav_last_ms;
     s_data = tmp;
+    portEXIT_CRITICAL(&s_data_mux);
+}
+
+/* Canal de navegacion (mini_nav_t, puerto 4244). Lo llama udp_nav.c, que es
+ * otra tarea: se toca SOLO el bloque nav_* y bajo el mismo cerrojo que el
+ * resto del modelo. */
+void data_model_update_nav(const struct mini_nav *nav)
+{
+    if (!nav) return;
+    if (s_simulado) return;   /* modo captura: mandan los datos simulados */
+
+    /* Las conversiones, FUERA del cerrojo: es una seccion critica de las que
+     * cortan las interrupciones y una division en doble no pinta nada ahi. */
+    const bool     has    = (nav->has != 0);
+    const double   lat    = (double)nav->lat_e7 / 10000000.0;
+    const double   lon    = (double)nav->lon_e7 / 10000000.0;
+    const float    curso  = (float)nav->curso_centi / 100.0f;
+    const float    vel    = (float)nav->vel_centi / 100.0f;
+    const uint32_t epoch  = nav->epoch_local;
+    const uint32_t ahora  = (uint32_t)(esp_timer_get_time() / 1000);
+
+    portENTER_CRITICAL(&s_data_mux);
+    s_data.nav_has       = has;
+    s_data.nav_lat       = lat;
+    s_data.nav_lon       = lon;
+    s_data.nav_curso_deg = curso;
+    s_data.nav_vel_kmh   = vel;
+    s_data.nav_epoch     = epoch;
+    s_data.nav_last_ms   = ahora;
     portEXIT_CRITICAL(&s_data_mux);
 }
 
@@ -201,6 +242,16 @@ void data_model_get(mini_data_t *out)
             out->water_clean_has_data = false;
             out->water_gray_has_data = false;
         }
+    }
+
+    /* La navegacion tambien CADUCA, y por su cuenta: udp_nav corre en otra
+     * tarea y puede dejar de llegar mientras la telemetria de 4242 sigue viva
+     * (o al reves). Si el ultimo COG tiene mas de 5 s, no se usa para corregir
+     * la brujula: un rumbo viejo con la velocidad de antes es peor que no
+     * corregir. */
+    if (out->nav_has && out->nav_last_ms != 0) {
+        uint32_t ms = (uint32_t)(esp_timer_get_time() / 1000);
+        if ((ms - out->nav_last_ms) >= DATA_CADUCA_MS) out->nav_has = false;
     }
 }
 

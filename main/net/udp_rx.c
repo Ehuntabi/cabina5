@@ -20,6 +20,7 @@
  *     llama data_model_update_from_msg con cada mini_msg_t valido.
  */
 #include "udp_rx.h"
+#include "udp_nav.h"
 #include "mini_proto.h"
 #include "wifi_credentials.h"
 #include "config_storage.h"
@@ -1117,6 +1118,10 @@ static void rx_task(void *arg)
 
     xEventGroupWaitBits(s_wifi_events, WIFI_BIT_GOT_IP,
                         pdFALSE, pdTRUE, portMAX_DELAY);
+    /* El rumbo GPS (canal de navegacion, puerto 4244) va en su propia tarea y
+     * arranca cuando ya hay IP, igual que esta. Se llama UNA vez: rx_task solo
+     * se crea una vez y udp_nav_start es idempotente. */
+    udp_nav_start();
     /* Crear (o recrear) el socket con reintento. Antes un fallo aqui hacia
      * vTaskDelete -> la tarea moria para siempre y la 3.5" se quedaba muda
      * hasta reboot, mientras que udp_tx.c (el emisor, en la P4) ya tenia este

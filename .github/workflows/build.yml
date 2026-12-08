@@ -197,6 +197,14 @@ jobs:
       - name: La actualizacion OTA decide bien (version y sha256)
         run: bash cabina5/test/ota_version.sh
 
+      # El offset de la brujula se aprende del rumbo GPS que manda la P4 por el
+      # canal de navegacion (puerto 4244). La cuenta es pura
+      # (main/compass_calculo.c) y se prueba sin placa: velocidad baja, sin
+      # calibracion, 3 muestras consecutivas, outlier, 1 Hz con tope de 2
+      # grados y el paso por 0/360.
+      - name: La brujula aprende el offset con el rumbo GPS
+        run: bash cabina5/test/test_compass.sh
+
       # Y la simulacion del viaje completo (A12-13, auditoria del 29-nov-2026):
       # 178 comprobaciones del ciclo entero (salida, apuntes, cierre, envio a la
       # P4). El arnes estaba en el repo pero fuera del CI y de la bateria: nadie

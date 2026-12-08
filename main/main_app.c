@@ -15,6 +15,7 @@
 #include "lv_port_compat.h"
 #include "data_model.h"
 #include "tilt.h"
+#include "compass.h"
 #include "salida.h"
 #include "reloj.h"   /* reloj_ahora(): la reconciliacion no decide sin hora */
 #include "ui/confirm_screen.h"   /* aviso de apuntes perdidos */
@@ -625,6 +626,10 @@ void setup(void) {
      * se quedaba el fondo por defecto (claro) a brillo 100 -- una pantalla blanca
      * de dos segundos en cada arranque de noche. */
     tilt_init();
+    /* Offset de la brujula que se aprende con el rumbo GPS (compass.c). Va
+     * despues de tilt_init porque necesita saber que hay BNO055, y no bloquea:
+     * solo lee una clave de la NVS. */
+    compass_init();
     esp_task_wdt_reset();   /* A1-03: tilt_init espera ~1,5 s al BNO055 */
 
     /* El repartidor de apuntes pendientes. Va DESPUES de udp_rx_start() porque
