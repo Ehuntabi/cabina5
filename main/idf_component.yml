@@ -19,10 +19,13 @@ dependencies:
   # avoid_tearing para paneles RGB y compila con el tactil del registro.
   espressif/esp_lvgl_port:
     version: "2.5.0"
-  # Tactil de esta placa (GT911 por I2C).
-  # El port 2.x lee el tactil con esp_lcd_touch_get_data(), que es API de la
-  # version 2 del componente: con la 1.x no compila.
+  # Tactil de esta placa (GT911 por I2C). Fijado a la 1.2.2 en la tanda de
+  # mantenimiento del 09-dic-2026. Unica diferencia con la 1.2.1: los retrasos
+  # del driver pasan de vTaskDelay(pdMS_TO_TICKS(n)) a usleep(n*1000), que es
+  # exacto aunque el tick no divida (a 100 Hz, pdMS_TO_TICKS(1) y (5) son 0
+  # ticks), y el pulso bajo del reset queda en 3 ms, dentro de los 2-5 ms que
+  # pide el GT911 (antes 5 ms). No cambia API ni configuracion.
   espressif/esp_lcd_touch_gt911:
-    version: "^1.2.0"
+    version: "1.2.2"
   espressif/esp_lcd_touch:
     version: "^1.2.0"
