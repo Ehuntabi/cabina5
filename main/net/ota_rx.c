@@ -838,15 +838,23 @@ static bool http_get_corto(const char *url, char *cuerpo, size_t n, int *estado)
     return ok;
 }
 
-/* Pregunta la version de NUESTRO modelo. Devuelve false y deja 'motivo'. */
+/* Pregunta la version de NUESTRO modelo. Devuelve false y deja 'motivo'.
+ *
+ * 'sin_fichero' separa dos cosas que antes se contaban igual (09-dic-2026, se
+ * vio en el banco al grabar la v4.11): que la P4 contesta 'null' porque NO tiene
+ * nada que anunciar para esta pantalla (ni fichero, o uno mas viejo, que la
+ * invariante de ota_pantalla.c no anuncia) NO es un fallo: la pantalla esta al
+ * dia. Antes eso acababa en "No se pudo actualizar" en rojo cada vez que se
+ * comprobaba, con la pantalla ya actualizada. */
 static bool pedir_info(char *ver, size_t nver, uint32_t *bytes, char *sha, size_t nsha,
-                       char *motivo, size_t nmotivo)
+                       char *motivo, size_t nmotivo, bool *sin_fichero)
 {
     /* DECIRLE A LA P4 QUE VERSION LLEVAMOS (08-nov-2026): con ?ver= la P4 sabe
-     * si el .bin que guarda es mas viejo que el instalado, y en ese caso lo
-     * borra y contesta null en vez de anunciar un retroceso (ver
-     * ota_pantalla.c, la invariante). Una P4 anterior ignora el parametro. */
+     * si el .bin que guarda es mas viejo que el instalado, y en ese caso deja de
+     * anunciarlo y contesta null (ver ota_pantalla.c, la invariante). Una P4
+     * anterior ignora el parametro. */
     const esp_app_desc_t *app = esp_app_get_description();
+    *sin_fichero = false;
     char url[128];
     snprintf(url, sizeof url, "%s/api/pantalla/info?ver=%s", p4_api_host(),
              app ? app->version : "");
@@ -863,8 +871,9 @@ static bool pedir_info(char *ver, size_t nver, uint32_t *bytes, char *sha, size_
     const char *oi = NULL, *of = NULL;
     if (!json_objeto(json, OTA_MODELO, &oi, &of)) {
         /* null o ausente: la P4 esta, pero no tiene fichero para esta pantalla.
-         * No es un fallo de red y se dice distinto. */
-        snprintf(motivo, nmotivo, "La P4 no tiene esta pantalla");
+         * No es un fallo de red, y desde aqui tampoco es un fallo a secas. */
+        snprintf(motivo, nmotivo, "La P4 no tiene nada nuevo para esta pantalla");
+        *sin_fichero = true;
         return false;
     }
     if (!json_cadena(oi, of, "ver", ver, nver) ||
@@ -902,6 +911,7 @@ static void tarea_comprobar(void *arg)
      * deja HAY_NUEVA), no NULL = el temporizador automatico (si hay nueva, la
      * instala sin preguntar). */
     bool automatica = (arg != NULL);
+    bool sin_fichero = false;
     char motivo[96] = "";
     char ver[16] = "";
     char sha[65] = "";
@@ -912,10 +922,21 @@ static void tarea_comprobar(void *arg)
     unsigned a, b, c;
 
     if (!pedir_info(ver, sizeof ver, &bytes, sha, sizeof sha,
-                    motivo, sizeof motivo)) {
-        if (automatica) auto_aviso(motivo);
-        else            ESP_LOGE(TAG, "no puedo comprobar la version: %s", motivo);
-        fijar_estado(OTA_RX_ERROR, 0, motivo);
+                    motivo, sizeof motivo, &sin_fichero)) {
+        if (sin_fichero) {
+            /* La P4 esta y contesta, pero no tiene nada que anunciar para este
+             * modelo: o no hay fichero, o el que hay es mas viejo que lo que
+             * corremos (la invariante no lo anuncia). Eso es "al dia", no un
+             * fallo. */
+            auto_aviso_limpiar();
+            ESP_LOGI(TAG, "al dia: la P4 no tiene nada nuevo (%s corre %s)",
+                     OTA_MODELO, actual);
+            fijar_estado(OTA_RX_AL_DIA, 0, "");
+        } else {
+            if (automatica) auto_aviso(motivo);
+            else            ESP_LOGE(TAG, "no puedo comprobar la version: %s", motivo);
+            fijar_estado(OTA_RX_ERROR, 0, motivo);
+        }
         terminar_trabajo();
         vTaskDelete(NULL);
         return;
