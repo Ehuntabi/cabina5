@@ -1,7 +1,8 @@
 # Brújula en la página del ADXL (BNO055)
 
-**Estado: pendiente de que llegue el módulo.** Este fichero es el plan acordado
-el 29-oct-2026 para no tener que reconstruirlo cuando llegue.
+**Estado: montada y funcionando; el 13-dic-2026 se corrigió el SIGNO del rumbo**
+(la aguja salía espejada, ver el último apartado). Este fichero empezó como el
+plan acordado el 29-oct-2026 y se conserva porque cuenta el porqué de cada pieza.
 
 ## Qué se quiere
 
@@ -72,3 +73,51 @@ pad `PS`: tiene que quedar en **I2C** (de fábrica viene así).
 - Rumbo por GPS (necesita protocolo nuevo y no sirve aparcado). Si algún día se
   quiere, lo útil es usarlo para **autocalibrar**: circulando recto, comparar con
   el rumbo del GPS y aprender el desvío sin el ritual del giro.
+
+## El sentido del rumbo: la aguja espejada (13-dic-2026)
+
+**El síntoma.** El dueño comparó la pantalla con Google Maps en la furgo y no
+cuadraba. No era un desvío fijo de unos grados: **acertaba al norte y al sur y
+mentía al este y al oeste** (miraba al este y la aguja se iba al oeste). Eso es
+un ESPEJO, no un offset, y por eso el aprendizaje con el GPS no lo arreglaba: la
+diferencia entre el COG y el rumbo bruto cambia con el rumbo, así que el tope de
+45 grados tiraba casi todas las muestras y, cuando aprendía algo, era cerca del
+norte o del sur (donde el espejo no se nota).
+
+**La causa.** El registro de Euler del BNO055 no da un rumbo de brújula: da el
+ángulo de giro según la **regla de la mano derecha** sobre su eje Z. Bosch lo
+confirma en su foro: rotaciones intrínsecas y *"you can simply use the
+right-hand rule to decide the increase direction"*. En esta placa el chip va
+boca arriba (en reposo devuelve +9,8 m/s² en Z, o sea su Z al cielo), así que su
+rumbo **crece en sentido antihorario** visto desde arriba: girando a la
+izquierda. Una brújula cuenta al revés (N=0, E=90: horario).
+
+**El arreglo.** Una sola conversión, `compass_rumbo_desde_bruto()` en
+`compass_calculo.c` (negación y envoltura, no `360-bruto`: así el 0 se queda en
+0), aplicada al salir del driver, en `tilt_get_heading()`. Todo lo de arriba
+(aprendizaje con el GPS, offset, aguja y letra) habla ya en sentido de brújula.
+Hay tres piezas que tienen que seguir juntas y las vigila la auditoría
+(apartado 14):
+
+- la cuenta, en `compass_calculo.c`, con test de host (`test_sentido_brujula`);
+- su uso en `tilt.c`;
+- la **versión del convenio** en la NVS (`brujula/ver`): un offset aprendido con
+  el convenio viejo se tira al arrancar, porque aplicado al rumbo nuevo
+  desviaría la aguja el doble.
+
+**Cómo comprobarlo en la furgo (2 minutos, aparcado).** Con el móvil en Google
+Maps (o una brújula de mano) mirando al norte, al este, al sur y al oeste:
+
+| mirando a | la pantalla tiene que decir |
+|---|---|
+| norte | 0° N |
+| este | 90° E |
+| sur | 180° S |
+| oeste | 270° O |
+
+Si los cuatro cuadran, el signo está bien. Si este y oeste salen cambiados, es
+el espejo otra vez: mira el apartado 14 de `test/auditar.sh`. Si al este sale
+90 pero el resto se va 10-15 grados, eso ya es el offset de montaje y lo aprende
+solo circulando recto un rato (o el magnetómetro, que dentro de un vehículo de
+acero tiene lo suyo: el aviso de «gira el sensor» y el perfil guardado en NVS
+son la mejor garantía que hay).

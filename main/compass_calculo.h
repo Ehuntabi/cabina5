@@ -89,6 +89,29 @@ void compass_calculo_olvidar(compass_calculo_t *c);
  * rumbo tal cual. */
 float compass_calculo_aplicar(const compass_calculo_t *c, float rumbo_bruto);
 
+/* ── EL SENTIDO DEL RUMBO (13-dic-2026) ──────────────────────────────────
+ *
+ * El registro de Euler del BNO055 NO da un rumbo de brujula: da el angulo de
+ * giro segun la REGLA DE LA MANO DERECHA sobre la vertical (Bosch lo dice en
+ * su foro: rotaciones intrinsecas y "you can simply use the right-hand rule to
+ * decide the increase direction"). Con el chip boca arriba (su Z hacia el
+ * cielo, que es como va montado aqui: en reposo devuelve +9,8 m/s2 en Z) eso
+ * quiere decir que el rumbo del BNO055 CRECE EN SENTIDO ANTIHORARIO visto
+ * desde arriba: girando a la izquierda.
+ *
+ * Una brujula cuenta al reves: N=0, E=90, S=180, O=270, o sea HORARIO. Por eso
+ * un rumbo bruto de 90 (el morro 90 grados a la izquierda del norte, o sea
+ * mirando al OESTE) es un rumbo de brujula de 270.
+ *
+ * Todo lo de arriba (aprendizaje con el GPS, offset, aguja y letra) habla ya
+ * en sentido de brujula: la conversion se hace UNA vez, al salir del driver
+ * (tilt_get_heading), con esta funcion. Si algun dia se cambia de sensor o de
+ * montaje hay que volver a comprobarlo en la placa: el sintoma de equivocarse
+ * es una aguja ESPEJADA, que acierta al norte y al sur y miente al este y al
+ * oeste; y el offset del GPS no la puede arreglar, porque la diferencia con el
+ * COG cambia con el rumbo (y con el tope de 45 grados ni se aprende). */
+float compass_rumbo_desde_bruto(float bruto);
+
 #ifdef __cplusplus
 }
 #endif

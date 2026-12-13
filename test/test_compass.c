@@ -8,7 +8,9 @@
  *   - que no se actualice mas de una vez por segundo ni de un salto brusco;
  *   - que el paso por 0/360 (350 y 10 se llevan 20) no enloquezca;
  *   - que olvidarlo (boton "Calibrar brujula") lo deje como recien grabada y
- *     se pueda volver a aprender con otro valor.
+ *     se pueda volver a aprender con otro valor;
+ *   - que el sentido del rumbo sea el de una BRUJULA (N=0, E=90) y no el del
+ *     BNO055 (antihorario), que es el fallo que traia la aguja espejada.
  *
  * Uso: bash test/test_compass.sh   (o test/run.sh, que lo incluye)
  */
@@ -261,6 +263,49 @@ static void test_olvidar(void)
     compass_calculo_olvidar(NULL);
 }
 
+/* ── 8. El sentido del rumbo (13-dic-2026) ──────────────────────────────
+ *
+ * El BNO055 da su rumbo en sentido ANTIHORARIO (regla de la mano derecha
+ * sobre su Z, que va hacia el cielo) y una brujula cuenta HORARIO. Esto
+ * compila la conversion que usa tilt_get_heading, y es lo que fija el
+ * convenio: si alguien la "arregla" poniendo 360-bruto, el 0 saldria 360.
+ *
+ * El caso que delata el espejo en la furgo: el morro al ESTE tiene que dar
+ * 90, y al OESTE 270. Con el signo viejo salia al reves (Oeste 90, Este 270):
+ * acertaba al norte y al sur y mentia en los otros dos. */
+static void test_sentido_brujula(void)
+{
+    printf("  sentido de la brujula (BNO055 antihorario -> brujula horario)\n");
+
+    aprox(compass_rumbo_desde_bruto(0.0f),    0.0f,   0.01f, "bruto 0 (norte) -> 0");
+    aprox(compass_rumbo_desde_bruto(90.0f),   270.0f, 0.01f,
+          "bruto 90 (morro al OESTE) -> 270");
+    aprox(compass_rumbo_desde_bruto(180.0f),  180.0f, 0.01f, "bruto 180 (sur) -> 180");
+    aprox(compass_rumbo_desde_bruto(270.0f),  90.0f,  0.01f,
+          "bruto 270 (morro al ESTE) -> 90");
+    aprox(compass_rumbo_desde_bruto(359.5f),  0.5f,   0.01f,
+          "359,5 -> 0,5 (no 360)");
+    aprox(compass_rumbo_desde_bruto(-10.0f),  10.0f,  0.01f,
+          "un bruto negativo tambien se envuelve");
+    aprox(compass_rumbo_desde_bruto(720.0f),  0.0f,   0.01f,
+          "una vuelta de mas no cambia nada");
+
+    /* Girando a la DERECHA (rumbo de brujula que SUBE) el bruto del BNO055
+     * BAJA: pasar de bruto 0 a bruto 350 son 10 grados a la derecha, y tiene
+     * que salir 10, no 350. Es justo lo que hacia el signo viejo. */
+    ok(compass_rumbo_desde_bruto(350.0f) > compass_rumbo_desde_bruto(0.0f),
+       "al girar a la derecha la brujula sube (el bruto baja)");
+    aprox(compass_rumbo_desde_bruto(350.0f), 10.0f, 0.01f,
+          "bruto 350 (10 grados a la derecha del norte) -> brujula 10");
+
+    /* Y con el offset encima: bruto 90 (brujula 270) con un montaje de +5
+     * grados tiene que dar 275, no 265. */
+    compass_calculo_t c;
+    compass_calculo_init(&c, 500, true);
+    aprox(compass_calculo_aplicar(&c, compass_rumbo_desde_bruto(90.0f)),
+          275.0f, 0.01f, "bruto 90 + montaje 5 -> 275");
+}
+
 int main(void)
 {
     printf("test_compass: offset de brujula con rumbo GPS\n");
@@ -271,6 +316,7 @@ int main(void)
     test_actualizacion_lenta();
     test_wrap();
     test_olvidar();
+    test_sentido_brujula();
 
     if (fallos) {
         printf("test_compass: %d FALLOS\n", fallos);

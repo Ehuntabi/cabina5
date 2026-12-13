@@ -21,6 +21,17 @@ static const char *TAG = "compass";
 #define COMPASS_NVS_NS        "brujula"
 #define COMPASS_NVS_KEY       "offset"
 
+/* VERSION DEL CONVENIO DE RUMBO (13-dic-2026). El offset es relativo al rumbo
+ * bruto: si cambia el sentido en que se lee el sensor, el offset guardado ya no
+ * vale. Paso una vez, al corregir el signo del BNO055 (antes se leia su rumbo
+ * antihorario como si fuera de brujula, o sea espejado). Con la clave de
+ * version se detecta un offset del convenio viejo y se TIRA sin tocar nada mas:
+ * un offset espejado, aplicado al rumbo nuevo, desviaria la aguja el doble de
+ * lo que la desviaba antes. Si algun dia se vuelve a cambiar la lectura, se
+ * sube COMPASS_CONV y la conversion se repite sola. */
+#define COMPASS_NVS_KEY_VER   "ver"
+#define COMPASS_CONV          1
+
 /* Cuando se guarda: si el offset se ha movido mas de 1 grado (para no perder
  * lo aprendido si se corta el contacto) o, como mucho, cada 60 s (para que una
  * deriva lenta tambien quede apuntada). */
@@ -64,14 +75,47 @@ void compass_init(void)
     nvs_handle_t h;
     esp_err_t e = nvs_open(COMPASS_NVS_NS, NVS_READWRITE, &h);
     if (e == ESP_OK) {
-        e = nvs_get_i16(h, COMPASS_NVS_KEY, &offset);
-        nvs_close(h);
-        if (e == ESP_OK) {
-            hay = true;
-        } else if (e != ESP_ERR_NVS_NOT_FOUND) {
-            ESP_LOGW(TAG, "no he podido leer el offset guardado (%s): se aprendera",
-                     esp_err_to_name(e));
+        /* ¿De que convenio de rumbo es el offset guardado? (ver COMPASS_CONV).
+         * Sin clave de version (instalacion nueva o de antes del 13-dic-2026) se
+         * considera viejo: el offset se borra, porque el rumbo de antes iba
+         * espejado y su offset no sirve para el de ahora. */
+        uint8_t ver = 0;
+        esp_err_t ev = nvs_get_u8(h, COMPASS_NVS_KEY_VER, &ver);
+        if (ev == ESP_ERR_NVS_NOT_FOUND || (ev == ESP_OK && ver != COMPASS_CONV)) {
+            esp_err_t eb = nvs_erase_key(h, COMPASS_NVS_KEY);
+            if (eb == ESP_ERR_NVS_NOT_FOUND) eb = ESP_OK;   /* no habia offset */
+            esp_err_t ew = ESP_OK;
+            if (eb == ESP_OK) {
+                ew = nvs_set_u8(h, COMPASS_NVS_KEY_VER, COMPASS_CONV);
+                if (ew == ESP_OK) ew = nvs_commit(h);
+            }
+            if (eb == ESP_OK && ew == ESP_OK) {
+                ESP_LOGW(TAG, "convenio de rumbo %d: el offset guardado era del "
+                              "convenio viejo (aguja espejada) y se tira; se "
+                              "aprendera otra vez circulando", COMPASS_CONV);
+            } else {
+                /* El offset se ignora igual: mejor sin corregir que corregido
+                 * al reves. La version se reintenta en el proximo arranque. */
+                ESP_LOGW(TAG, "no he podido pasar el convenio de rumbo en NVS "
+                              "(%s/%s): el offset viejo se ignora igual",
+                         esp_err_to_name(eb), esp_err_to_name(ew));
+            }
+        } else if (ev != ESP_OK) {
+            ESP_LOGW(TAG, "no he podido leer el convenio de rumbo (%s)",
+                     esp_err_to_name(ev));
         }
+
+        /* Solo se carga el offset si el convenio es el de ahora. */
+        if (ev == ESP_OK && ver == COMPASS_CONV) {
+            e = nvs_get_i16(h, COMPASS_NVS_KEY, &offset);
+            if (e == ESP_OK) {
+                hay = true;
+            } else if (e != ESP_ERR_NVS_NOT_FOUND) {
+                ESP_LOGW(TAG, "no he podido leer el offset guardado (%s): se aprendera",
+                         esp_err_to_name(e));
+            }
+        }
+        nvs_close(h);
     } else {
         ESP_LOGW(TAG, "no he podido abrir la NVS '%s' (%s): se aprendera",
                  COMPASS_NVS_NS, esp_err_to_name(e));

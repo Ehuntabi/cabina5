@@ -470,7 +470,8 @@ static void refresh_cb(lv_timer_t *t)
             uint8_t cal = 0, m = 0, a = 0, g = 0, sy = 0;
             bool h_ok = tilt_get_heading(&hd, &cal);
             bool c_ok = tilt_cal_get(&m, &a, &g, &sy);
-            /* El bruto sigue en el log (es el que lee el sensor); al lado, el
+            /* El rumbo ya viene en sentido de brujula (tilt_get_heading hace la
+             * conversion del BNO055 desde el 13-dic-2026); al lado, el
              * corregido y el offset que se esta aplicando, para poder seguir
              * lo que aprende sin mirar la NVS. */
             float hd_corr = compass_aplicar(hd);

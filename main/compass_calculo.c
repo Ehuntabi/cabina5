@@ -136,3 +136,10 @@ float compass_calculo_aplicar(const compass_calculo_t *c, float rumbo_bruto)
     if (!c || !c->valido) return rumbo_bruto;
     return wrap360(rumbo_bruto + (float)c->offset_centi / 100.0f);
 }
+
+float compass_rumbo_desde_bruto(float bruto)
+{
+    /* Negar y envolver, no "360 - bruto": asi tambien vale con valores fuera
+     * de [0,360) (el 0 se queda en 0 y no en 360) y con negativos. */
+    return wrap360(-bruto);
+}

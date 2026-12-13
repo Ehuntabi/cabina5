@@ -47,6 +47,7 @@
  * pulgar. Si el soporte vuelve a cambiar, se cambia esta linea.
  */
 #include "tilt.h"
+#include "compass_calculo.h"
 #include "config_storage.h"
 #include "driver/i2c_master.h"
 #include "driver/gpio.h"
@@ -736,6 +737,14 @@ static void tilt_guardar_cal_task(void *arg)
 /* RUMBO (brujula). Devuelve false si no hay BNO055: el ADXL345 no la tiene.
  * 'cal' es la calidad del MAGNETOMETRO (0-3; 3 = calibrado).
  *
+ * SENTIDO: el registro de Euler del BNO055 crece en sentido ANTIHORARIO (regla
+ * de la mano derecha sobre su Z, que aqui apunta al cielo), y una brujula
+ * cuenta en sentido HORARIO. La conversion se hace aqui, UNA sola vez, para que
+ * todo lo que hay por encima (offset del GPS, aguja, letra del rumbo) trabaje
+ * en sentido de brujula. Ver compass_rumbo_desde_bruto() y
+ * docs/BRUJULA_BNO055.md; el 13-dic-2026 se corrigio justo esto, que tenia la
+ * aguja espejada.
+ *
  * AQUI YA NO SE GUARDA EL PERFIL: eso lo hace tilt_guardar_cal_task, que corre
  * siempre (no solo con la pantalla de inclinacion delante). Asi, si el que
  * calibra la brujula esta en otra pantalla, la calibracion se guarda igual y no
@@ -746,9 +755,7 @@ bool tilt_get_heading(float *heading_deg, uint8_t *cal)
     uint8_t buf[2];
     if (bno_leer_bytes(BNO_EULER_H_LSB, buf, sizeof buf) != ESP_OK) return false;
     int16_t h = (int16_t)((buf[1] << 8) | buf[0]);
-    float deg = h / 16.0f;
-    while (deg < 0.0f)    deg += 360.0f;
-    while (deg >= 360.0f) deg -= 360.0f;
+    const float deg = compass_rumbo_desde_bruto(h / 16.0f);
     if (heading_deg) *heading_deg = deg;
 
     if (cal) {

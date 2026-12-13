@@ -247,5 +247,29 @@ else
     printf '%s' "$resucitados" | sed 's/^/        /'
 fi
 
+echo "=== 14. La brujula da el rumbo en sentido de brujula (13-dic-2026) ==="
+# El registro de Euler del BNO055 crece en sentido ANTIHORARIO (regla de la mano
+# derecha sobre su Z, que va al cielo) y una brujula cuenta al reves. Hasta el
+# 13-dic-2026 se usaba tal cual y la aguja salia ESPEJADA: acertaba al norte y al
+# sur y mentia al este y al oeste, y el offset del GPS no lo podia arreglar
+# porque la diferencia con el COG cambia con el rumbo. Esta regla vigila las tres
+# piezas que tienen que seguir juntas: la cuenta, su uso al salir del driver y el
+# test de host que fija el convenio.
+if grep -q "compass_rumbo_desde_bruto" main/tilt.c \
+   && grep -q "float compass_rumbo_desde_bruto(float bruto)" main/compass_calculo.c \
+   && grep -q "test_sentido_brujula" test/test_compass.c; then
+    ok "el rumbo del BNO055 se pasa a sentido de brujula en tilt_get_heading (y hay test)"
+else
+    mal "falta la conversion al sentido de brujula: revisa compass_calculo.c, tilt.c y test_compass.c"
+fi
+# Y el offset guardado en NVS tiene que ir con version: uno aprendido con el
+# convenio viejo (espejado) aplicado al rumbo nuevo desviaria la aguja el DOBLE.
+if grep -q 'nvs_get_u8(h, COMPASS_NVS_KEY_VER' main/compass.c \
+   && grep -q 'ver != COMPASS_CONV' main/compass.c; then
+    ok "el offset de brujula lleva version de convenio (se tira el de antes del 13-dic)"
+else
+    mal "compass.c no versiona el convenio de rumbo: un offset viejo se aplicaria espejado"
+fi
+
 echo
 if [ "$fallos" -eq 0 ]; then echo "AUDITORIA OK"; exit 0; else echo "AUDITORIA: $fallos FALLOS"; exit 1; fi
